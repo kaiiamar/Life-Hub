@@ -98,24 +98,8 @@ function migrateMondayWeekKeys(state){
 
 if(_firebaseReady)setSyncStatus('saving');
 loadFromCloud(function(){
-  // Backfills any domain a stored payload predates. `sweep` and `companion` are
-  // new; `netWorthSnapshots` and `waterSettings` are written by live code but
-  // were never registered here (Data Models → "Registration is required in
-  // three places").
-  var migrateKeys=['goals','habits','workouts','prs','income','expenses','accounts','debts','savingsGoals','metrics','weeklyPlans','reviews','journal','mood','dailyHighlights','relationships','gratitude','wishlist','watchlist','debtPayments','debtCharges','plannedPayments','savingsDeposits','savingsWithdrawals','paydayCheckIns','reminders','water','dailyPriorities','trainingEvents','trainingPlan','trainingSessions','dailyCheckIns','reading','cycle','weeklyCheckIns','challenges','tasks','commitments','weeklyIntentions','weeklyIntention','sweep','companion','netWorthSnapshots','waterSettings','routine','study'];
-  migrateKeys.forEach(function(k){if(!STATE[k])STATE[k]=JSON.parse(JSON.stringify(DEFAULT_STATE[k]||(k==='tasks'?[]:{})))});
-  if(!STATE.tasks)STATE.tasks=[];
-  if(!STATE.metrics.projectsDone)STATE.metrics.projectsDone=[];
-  if(!STATE.reviews.monthly)STATE.reviews.monthly={};
-  if(typeof migrateLifeHubV75==='function'){
-    var v75Migration=migrateLifeHubV75();
-    if(v75Migration.changed&&!saveState({suppressUndo:true})){STATE=v75Migration.before;setSyncStatus('storage');if(typeof _showTrustNotice==='function')_showTrustNotice('The v75 update could not be stored. Existing data was left unchanged.');return}
-  }
-  if(typeof migrateDailyBasicsV1==='function'&&!migrateDailyBasicsV1()){
-    setSyncStatus('storage');
-    if(typeof _showTrustNotice==='function')_showTrustNotice('Daily Basics could not be stored. Existing data was left unchanged.');
-    return;
-  }
+  // Shared candidate preparation has already backfilled, migrated, strictly
+  // validated, and durably stored the complete state before rendering.
 
   // ---- MONDAY WEEK KEYS (one-shot) ----------------------------------------
   // Move Sunday-keyed weekly data onto Monday keys. Snapshot first and restore it
@@ -702,7 +686,10 @@ var _lifeHubVisibleDay=localDateKey(new Date()),_lifeHubDayTimer=null;
 function refreshLifeHubDayBoundary(){var next=localDateKey(new Date());if(next!==_lifeHubVisibleDay){_lifeHubVisibleDay=next;if(typeof _rerenderCurrentPage==='function')_rerenderCurrentPage();if(typeof updateAppBadge==='function')updateAppBadge()}clearTimeout(_lifeHubDayTimer);var now=new Date(),tomorrow=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1,0,0,1);_lifeHubDayTimer=setTimeout(refreshLifeHubDayBoundary,Math.max(1000,tomorrow-now))}
 refreshLifeHubDayBoundary();
 window.addEventListener('pageshow',function(){refreshLifeHubDayBoundary();if(typeof _refreshFromCloud==='function')_refreshFromCloud()});
-window.addEventListener('storage',function(event){if(event.key!==KEY||!event.newValue)return;try{var incoming=JSON.parse(event.newValue),prepared=typeof prepareDailyBasicsCandidate==='function'?prepareDailyBasicsCandidate(incoming,{importMode:false}):{ok:true,state:incoming};if(!prepared.ok)return;STATE=prepared.state;if(typeof _localSnapshots!=='undefined')_localSnapshots=_clone(STATE);if(typeof _rerenderCurrentPage==='function')_rerenderCurrentPage()}catch(error){console.warn('Cross-tab state refresh failed:',error)}});
+window.addEventListener('storage',function(event){
+  if(event.key===LIFEHUB_JOURNAL_HEAD_KEY){if(typeof applyLifeHubStorageGeneration==='function')applyLifeHubStorageGeneration(event.newValue);return}
+  if(event.key!==KEY||!event.newValue)return;try{var incoming=JSON.parse(event.newValue);if(typeof applyLifeHubStorageCandidate==='function')applyLifeHubStorageCandidate(incoming)}catch(error){if(typeof applyLifeHubStorageGeneration==='function')applyLifeHubStorageGeneration();else if(typeof _setCloudIssue==='function')_setCloudIssue({code:'data-validation',safeIssue:{stage:'parse',domain:null,field:'state',reason:'Stored data does not match the supported shape.'}},'cross-tab')}
+});
 
 if('serviceWorker' in navigator){
   var _lifeHubReloading=false;

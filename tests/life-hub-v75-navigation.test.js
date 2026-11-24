@@ -10,8 +10,9 @@ describe('v75 navigation',function(){
     window.renderWinterArcPage=function(){};
     window.eval(source('js/navigation.js'));
     let completed=false;
-    window.nav('winter-arc',function(){completed=true});
-    await new Promise(function(resolve){setTimeout(resolve,210)});
+    await new Promise(function(resolve){
+      window.nav('winter-arc',function(){completed=true;resolve()});
+    });
     expect(completed).toBe(true);
     expect(window.document.querySelector('[data-page="dashboard"]').hasAttribute('aria-current')).toBe(false);
     expect(window.document.querySelector('[data-page="workout"]').getAttribute('aria-current')).toBe('page');

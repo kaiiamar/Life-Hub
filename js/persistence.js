@@ -6,6 +6,8 @@ var LIFEHUB_QUEUE_KEY='lifehub_sync_queue_v2';
 var LIFEHUB_CONFLICT_KEY='lifehub_sync_conflicts_v2';
 var LIFEHUB_META_KEY='lifehub_local_meta_v2';
 var LIFEHUB_CLIENT_KEY='lifehub_client_id_v1';
+var LIFEHUB_JOURNAL_HEAD_KEY='lifehub_journal_head_v1';
+var LIFEHUB_JOURNAL_SLOT_KEYS=['lifehub_journal_generation_0_v1','lifehub_journal_generation_1_v1'];
 var LIFEHUB_MAX_STATE_BYTES=4*1024*1024;
 var LIFEHUB_MAX_DOMAIN_BYTES=700*1024;
 var LIFEHUB_MAX_IMPORT_BYTES=5*1024*1024;
@@ -254,8 +256,8 @@ function _validateChallengeRecords(challenges,habits,add,winterHabitIntegrationV
 
 function _containsRetiredTimerField(value){if(!value||typeof value!=='object')return false;if(Array.isArray(value))return value.some(_containsRetiredTimerField);return Object.keys(value).some(function(key){return ['sessionTimer','restTimer','timerAnchorMs','heartbeatMs','elapsedBeforeSec'].indexOf(key)!==-1||_containsRetiredTimerField(value[key])})}
 function _validateRecurringSession(session,id,path,add){
-  var rotationStart=typeof ROTATION_EFFECTIVE_DATE==='string'?ROTATION_EFFECTIVE_DATE:'2026-11-16',isRotation=_validDateKey(session.date)&&session.date>=rotationStart,expectedRevision=isRotation?'R2':'R1',baseCode=session.code==='REC-SAFETY'||session.code==='REST-SAFETY'?session.originalCode:session.code;var occurrence=typeof recurringWorkoutOccurrence==='function'&&_validDateKey(session.date)?(isRotation?recurringWorkoutOccurrence(session.date,baseCode):recurringWorkoutOccurrence(session.date)):null;if(!occurrence){add(path+'.date','must resolve to a recurring workout');return}
-  if(session.id!==id||session.id!==occurrence.id||session.occurrenceId!==occurrence.id)add(path+'.id','must match the recurring occurrence identity');if(session.planVersion!==1||session.planContentRevision!==expectedRevision)add(path+'.planContentRevision','must be '+expectedRevision);if(_containsRetiredTimerField(session))add(path,'must not contain timer fields');if(!Number.isFinite(Number(session.durationSec))||Number(session.durationSec)<0)add(path+'.durationSec','must be non-negative');
+  var revision=session.planContentRevision,baseCode=session.code==='REC-SAFETY'||session.code==='REST-SAFETY'?session.originalCode:session.code,occurrence=null;if(revision==='R2'&&typeof rotationOccurrence==='function'&&_validDateKey(session.date))occurrence=rotationOccurrence(session.date,baseCode);else if(revision==='R1'&&typeof recurringWorkoutOccurrence==='function'&&_validDateKey(session.date)&&session.date<'2026-11-16')occurrence=recurringWorkoutOccurrence(session.date);else{add(path+'.planContentRevision','must be R1 or R2');return}if(!occurrence){add(path+'.date','must resolve to its revision-specific recurring workout');return}
+  if(session.id!==id||session.id!==occurrence.id||session.occurrenceId!==occurrence.id)add(path+'.id','must match the recurring occurrence identity');if(session.planVersion!==1||session.planContentRevision!==revision)add(path+'.planContentRevision','must match its historical revision');if(_containsRetiredTimerField(session))add(path,'must not contain timer fields');if(!Number.isFinite(Number(session.durationSec))||Number(session.durationSec)<0)add(path+'.durationSec','must be non-negative');
   if(['planned','in-progress','completed'].indexOf(session.status)===-1)add(path+'.status','is invalid');var rest=session.code==='REST-SAFETY'&&session.kind==='rest'&&session.qualifies===false,recovery=session.code==='REC-SAFETY'&&session.kind==='recovery'&&session.qualifies===true,raw=session.code===occurrence.code&&session.kind===occurrence.kind&&session.qualifies===true;if(!rest&&!recovery&&!raw)add(path+'.code','must match the recurring workout or an allowed safety choice');
   if(session.status==='planned'){
     if(session.startedAt!==undefined||session.completedAt!==undefined||session.manualCompletion!==undefined)add(path+'.startedAt','planned workouts cannot carry start or completion timestamps');
@@ -280,6 +282,7 @@ function _validateWinterArcDomains(state,add){
     if(row.alcoholState!==undefined&&['none','special-occasion','outside-plan'].indexOf(row.alcoholState)===-1)add(path+'.alcoholState','is invalid');
     if(row.balancedPortionsConfirmed!==undefined&&typeof row.balancedPortionsConfirmed!=='boolean')add(path+'.balancedPortionsConfirmed','must be boolean');
     if(row.manualConfirmations!==undefined){if(!_isPlainRecord(row.manualConfirmations))add(path+'.manualConfirmations','must be an object');else{Object.keys(row.manualConfirmations).forEach(function(ruleId){if(['reading','workout','eating'].indexOf(ruleId)===-1)add(path+'.manualConfirmations.'+ruleId,'is not supported');else if(row.manualConfirmations[ruleId]!==true)add(path+'.manualConfirmations.'+ruleId,'must be true or omitted')})}}
+    if(row.plannedWorkoutCompleted!==undefined&&(key<'2026-11-23'||row.plannedWorkoutCompleted!==true))add(path+'.plannedWorkoutCompleted','must be true or omitted on or after 23 November 2026');
     if(row.sessionChoice!==undefined&&['recovery','rest','minimum'].indexOf(row.sessionChoice)===-1)add(path+'.sessionChoice','must be recovery, rest or minimum');
   });
   if(_isPlainRecord(state.trainingSessions))Object.keys(state.trainingSessions).forEach(function(id){
@@ -311,11 +314,11 @@ function _validateDailyBasicsState(state,add){
   var managed=(state.habits||[]).filter(function(h){return h&&h.managedBy==='lifehub'&&h.managedHabitKey==='daily-basics.steps'}),linked=(state.habits||[]).filter(function(h){return h&&Array.isArray(h.integrationKeys)&&h.integrationKeys.indexOf('lifehub.steps.8000')!==-1});
   if(managed.length!==1)add('state.habits','must contain exactly one managed Daily Basics Steps habit');if(linked.length!==1||managed[0]&&linked[0]!==managed[0])add('state.habits','must link 8,000-step evidence only to the canonical managed Steps habit');
   var restIds={};Object.keys(state.trainingSessions||{}).forEach(function(id){var session=state.trainingSessions[id];if(session&&(session.planContentRevision==='R1'||session.planContentRevision==='R2')&&session.code==='REST-SAFETY')restIds[id]=true});(state.habits||[]).forEach(function(item,itemIndex){Object.keys(item&&item.logProvenance||{}).forEach(function(dateKey){Object.keys(item.logProvenance[dateKey].sources||{}).forEach(function(source){var match=/^workout:(.+)$/.exec(source);if(match&&restIds[match[1]])add('state.habits['+itemIndex+'].logProvenance.'+dateKey,'Full Rest cannot publish workout evidence')})})});
-  var habit=managed[0];if(!habit)return;Object.keys(state.dailyCheckIns||{}).forEach(function(dateKey){if(dateKey<'2026-11-02')return;var steps=(state.dailyCheckIns[dateKey]||{}).steps,source=habit.logProvenance&&habit.logProvenance[dateKey]&&habit.logProvenance[dateKey].sources&&habit.logProvenance[dateKey].sources['basics:steps__'+dateKey]===true;if((Number.isInteger(steps)&&steps>=8000)!==source)add('state.habits','must keep numeric Steps and same-date Basics provenance in sync')});
+  var habit=managed[0];if(!habit)return;Object.keys(state.dailyCheckIns||{}).forEach(function(dateKey){if(dateKey<'2026-11-02')return;var steps=(state.dailyCheckIns[dateKey]||{}).steps,source=!!(habit.logProvenance&&habit.logProvenance[dateKey]&&habit.logProvenance[dateKey].sources&&habit.logProvenance[dateKey].sources['basics:steps__'+dateKey]===true);if((Number.isInteger(steps)&&steps>=8000)!==source)add('state.habits','must keep numeric Steps and same-date Basics provenance in sync')});
 }
 
 function _validV75Id(value){return typeof value==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(value)}
-function _validateV75Domains(state,add){
+function _validateV75Domains(state,add,skipCrossDomainReferences){
   if(state.study&&state.study.version===2){var commitment=state.study.commitment;if(!_isPlainRecord(commitment)||commitment.startDate!=='2026-11-16'||commitment.endDate!=='2026-12-31'||commitment.targetPerWeek!==3||commitment.minimumMinutes!==30||commitment.time!=='14:00'||!Array.isArray(commitment.dueDays)||commitment.dueDays.join(',')!=='1,4,5')add('state.study.commitment','must match the temporary AWS study commitment')}
   (state.goals||[]).forEach(function(goal,index){if(!goal||goal.version!==2)return;var path='state.goals['+index+']';if(goal.type!=='annual'&&goal.type!=='quarterly')add(path+'.type','must be annual or quarterly');if(typeof goal.title!=='string'||!goal.title.trim()||goal.title.length>120)add(path+'.title','must be 1–120 characters');if(!Number.isInteger(goal.year)||goal.year<2000||goal.year>2200)add(path+'.year','must be a valid year');if(['On track','Needs attention','Paused','Complete'].indexOf(goal.status)===-1)add(path+'.status','is invalid');if(goal.type==='annual'){if(typeof goal.success!=='string'||!goal.success.trim()||goal.success.length>500)add(path+'.success','must describe success in 1–500 characters');if(typeof goal.primary!=='boolean')add(path+'.primary','must be boolean')}if(goal.type==='quarterly'){if(!/^Q[1-4]$/.test(goal.quarter))add(path+'.quarter','must be Q1–Q4');if(goal.annualGoalId!==null&&goal.annualGoalId!==undefined&&typeof goal.annualGoalId!=='string')add(path+'.annualGoalId','must be a goal id or null');if(goal.outcome!==null&&goal.outcome!==undefined&&(!_isPlainRecord(goal.outcome)||['Complete','Carry forward','Change','Let go'].indexOf(goal.outcome.kind)===-1))add(path+'.outcome','is invalid')}});
   var monthly=state.reviews&&state.reviews.monthly||{};Object.keys(monthly).forEach(function(key){var row=monthly[key],path='state.reviews.monthly.'+key;if(!row||row.version!==2)return;if(!/^\d{4}-\d{2}$/.test(key)||row.month!==key)add(path+'.month','must match its YYYY-MM key');['worked','blocked','change','matters'].forEach(function(field){if(typeof row[field]!=='string'||row[field].length>2000)add(path+'.'+field,'must be text up to 2,000 characters')})});
@@ -328,24 +331,24 @@ function _validateV75Domains(state,add){
   (state.goals||[]).forEach(function(goal,index){if(!goal||goal.version!==2||goal.type!=='quarterly')return;var path='state.goals['+index+']';if(goal.annualGoalId!==null&&goal.annualGoalId!==undefined&&(!_validV75Id(goal.annualGoalId)||!annualGoalIds[goal.annualGoalId]))add(path+'.annualGoalId','must reference an existing v75 annual goal');if(goal.carriedFromId!==undefined&&(!_validV75Id(goal.carriedFromId)||!quarterGoalIds[goal.carriedFromId]))add(path+'.carriedFromId','must reference an existing v75 quarterly goal')});
   Object.keys(sessions).forEach(function(id){var row=sessions[id],path='state.study.sessions.'+id;if(row&&row.version===2&&(!_validV75Id(id)||!_validV75Id(row.id)))add(path+'.id','must be a safe stable ID')});
   var debtIds={},savingGoalIds={};(state.debts||[]).forEach(function(row){if(row&&_validV75Id(row.id))debtIds[row.id]=true});(state.savingsGoals||[]).forEach(function(row){if(row&&_validV75Id(row.id))savingGoalIds[row.id]=true});
-  (state.debtPayments||[]).forEach(function(row,index){if(!row||row.version!==2)return;var path='state.debtPayments['+index+']';if(!_validV75Id(row.id))add(path+'.id','must be a safe stable ID');if(!_validV75Id(row.debtId)||!debtIds[row.debtId])add(path+'.debtId','must reference an existing debt');if(!_validDateKey(row.date)||!Number.isFinite(row.amount)||row.amount<=0)add(path,'must be a valid positive dated payment')});
-  (Array.isArray(state.savingsDeposits)?state.savingsDeposits:[]).forEach(function(row,index){if(!row||row.version!==2)return;var path='state.savingsDeposits['+index+']';if(!_validV75Id(row.id))add(path+'.id','must be a safe stable ID');if(!_validV75Id(row.goalId)||!savingGoalIds[row.goalId])add(path+'.goalId','must reference an existing savings goal')});
+  (state.debtPayments||[]).forEach(function(row,index){if(!row||row.version!==2)return;var path='state.debtPayments['+index+']';if(!_validV75Id(row.id))add(path+'.id','must be a safe stable ID');if(!_validV75Id(row.debtId)||!skipCrossDomainReferences&&!debtIds[row.debtId])add(path+'.debtId','must reference an existing debt');if(!_validDateKey(row.date)||!Number.isFinite(row.amount)||row.amount<=0)add(path,'must be a valid positive dated payment')});
+  (Array.isArray(state.savingsDeposits)?state.savingsDeposits:[]).forEach(function(row,index){if(!row||row.version!==2)return;var path='state.savingsDeposits['+index+']';if(!_validV75Id(row.id))add(path+'.id','must be a safe stable ID');if(!_validV75Id(row.goalId)||!skipCrossDomainReferences&&!savingGoalIds[row.goalId])add(path+'.goalId','must reference an existing savings goal')});
   if(state.reviews&&state.reviews.legacyMonthly!==undefined){if(!_isPlainRecord(state.reviews.legacyMonthly))add('state.reviews.legacyMonthly','must be an object');else Object.keys(state.reviews.legacyMonthly).forEach(function(key){if(!/^\d{4}-\d{2}$/.test(key)||!_isPlainRecord(state.reviews.legacyMonthly[key])||state.reviews.legacyMonthly[key].version===2)add('state.reviews.legacyMonthly.'+key,'must preserve one legacy monthly review')})}
 }
 
-function _validateV76Finance(state,add){
+function _validateV76Finance(state,add,skipCrossDomainReferences){
   if(state.__lifeHubV76!==true)return;
   var max=99999999,debtIds=Object.create(null),goalIds=Object.create(null),transactionIds=Object.create(null);
   function moneyPair(row,legacy,pence,path,allowZero){var value=row[pence];if(!Number.isInteger(value)||value<(allowZero?0:1)||value>max)add(path+'.'+pence,'must be integer pence in range');if(typeof row[legacy]!=='number'||!Number.isFinite(row[legacy])||Number.isInteger(value)&&row[legacy]!==value/100)add(path+'.'+legacy,'must exactly match canonical pence')}
   function entity(row,index,kind){var path='state.'+(kind==='debt'?'debts':'savingsGoals')+'['+index+']';if(!_isPlainRecord(row)){add(path,'must be a plain object');return}if(!_validV75Id(row.id))add(path+'.id','must be a safe stable ID');else{var ids=kind==='debt'?debtIds:goalIds;if(ids[row.id])add(path+'.id','must be unique');ids[row.id]=true}if(typeof row.name!=='string'||!row.name.trim()||row.name.length>120)add(path+'.name','must be 1–120 characters');if(kind==='debt'){moneyPair(row,'balance','balancePence',path,true);moneyPair(row,'startingBalance','startingBalancePence',path,true);if(row.monthlyTarget!==undefined||row.monthlyTargetPence!==undefined)moneyPair(row,'monthlyTarget','monthlyTargetPence',path,true)}else{moneyPair(row,'target','targetPence',path,false);moneyPair(row,'current','currentPence',path,true);if(row.monthlyContribution!==undefined||row.monthlyContributionPence!==undefined)moneyPair(row,'monthlyContribution','monthlyContributionPence',path,true)}}
   (Array.isArray(state.debts)?state.debts:[]).forEach(function(row,index){entity(row,index,'debt')});(Array.isArray(state.savingsGoals)?state.savingsGoals:[]).forEach(function(row,index){entity(row,index,'goal')});
-  function transaction(listName,type,reference,owners,resultField){var list=state[listName];if(!Array.isArray(list)){add('state.'+listName,'expected array');return}(list||[]).forEach(function(row,index){var path='state.'+listName+'['+index+']';if(!_isPlainRecord(row)){add(path,'must be a plain object');return}if(!_validV75Id(row.id))add(path+'.id','must be a safe stable ID');else if(transactionIds[row.id])add(path+'.id','must be unique');else transactionIds[row.id]=true;if(row.version!==2)add(path+'.version','must be version 2');if(row.type!==type)add(path+'.type','is invalid');if(!_validV75Id(row[reference])||!owners[row[reference]])add(path+'.'+reference,'must reference an existing record');if(!_validDateKey(row.date)||row.date<'2000-01-01'||row.date>'2200-12-31')add(path+'.date','must be a real supported YYYY-MM-DD date');moneyPair(row,'amount','amountPence',path,false);if(row.note!==undefined&&(typeof row.note!=='string'||row.note.length>240))add(path+'.note','must be text up to 240 characters');if(row[resultField]!==undefined&&(!Number.isInteger(row[resultField])||row[resultField]<0||row[resultField]>max))add(path+'.'+resultField,'must be valid integer pence');if(row.createdAt!==undefined&&(typeof row.createdAt!=='string'||isNaN(Date.parse(row.createdAt))))add(path+'.createdAt','must be an ISO date')})}
+  function transaction(listName,type,reference,owners,resultField){var list=state[listName];if(!Array.isArray(list)){add('state.'+listName,'expected array');return}(list||[]).forEach(function(row,index){var path='state.'+listName+'['+index+']';if(!_isPlainRecord(row)){add(path,'must be a plain object');return}if(!_validV75Id(row.id))add(path+'.id','must be a safe stable ID');else if(transactionIds[row.id])add(path+'.id','must be unique');else transactionIds[row.id]=true;if(row.version!==2)add(path+'.version','must be version 2');if(row.type!==type)add(path+'.type','is invalid');if(!_validV75Id(row[reference])||!skipCrossDomainReferences&&!owners[row[reference]])add(path+'.'+reference,'must reference an existing record');if(!_validDateKey(row.date)||row.date<'2000-01-01'||row.date>'2200-12-31')add(path+'.date','must be a real supported YYYY-MM-DD date');moneyPair(row,'amount','amountPence',path,false);if(row.note!==undefined&&(typeof row.note!=='string'||row.note.length>240))add(path+'.note','must be text up to 240 characters');if(row[resultField]!==undefined&&(!Number.isInteger(row[resultField])||row[resultField]<0||row[resultField]>max))add(path+'.'+resultField,'must be valid integer pence');if(row.createdAt!==undefined&&(typeof row.createdAt!=='string'||isNaN(Date.parse(row.createdAt))))add(path+'.createdAt','must be an ISO date')})}
   transaction('debtCharges','charge','debtId',debtIds,'resultingBalancePence');transaction('debtPayments','payment','debtId',debtIds,'resultingBalancePence');transaction('savingsDeposits','deposit','goalId',goalIds,'resultingCurrentPence');transaction('savingsWithdrawals','withdrawal','goalId',goalIds,'resultingCurrentPence');
 }
 
 function validateLifeHubState(state,options){
   options=options||{};
-  if(state&&typeof state==='object'&&!Array.isArray(state))normalizeLifeHubHabits(state);
+  if(state&&typeof state==='object'&&!Array.isArray(state)){try{state=_clone(state)}catch(e){return {ok:false,errors:['state: could not be serialized']}}if(!options.envelopeOnly&&!options.strictCurrent)normalizeLifeHubHabits(state)}
   var errors=[];var nodes=0;var stringBytes=0;var dangerous=Object.create(null);dangerous.__proto__=true;dangerous.prototype=true;dangerous.constructor=true;
   var typeRules={goals:'array',habits:'array',workouts:'array',prs:'object',income:'array',expenses:'array',accounts:'array',debts:'array',savingsGoals:'array',metrics:'object',weeklyPlans:'object',reviews:'object',dailyPriorities:'object',trainingEvents:'array',challenges:'object',trainingSessions:'object',dailyCheckIns:'object',reading:'object',cycle:'object',weeklyCheckIns:'object',journal:'object',mood:'object',dailyHighlights:'object',skincare:'object',tasks:'array',relationships:'array',gratitude:'array',wishlist:'array',watchlist:'array',roadmapChecklist:'object',debtPayments:'array',debtCharges:'array',plannedPayments:'array',savingsDeposits:'array',savingsWithdrawals:'array',reminders:'array',water:'object',waterSettings:'object',commitments:'array',netWorthSnapshots:'array',sweep:'object',companion:'object'};
   // Optional areas added with the R2 routine; older stored states predate them.
@@ -372,12 +375,14 @@ function validateLifeHubState(state,options){
   else{
     Object.keys(state).forEach(function(key){if(!_validDomainName(key))add('state.'+key,'invalid domain name')});
     Object.keys(optionalTypeRules).forEach(function(key){if(state[key]!==undefined&&!_isPlainRecord(state[key]))add('state.'+key,'expected object')});Object.keys(typeRules).forEach(function(key){if(state[key]===undefined){if(options.requireCore)add('state.'+key,'required data area is missing');return}var expected=typeRules[key];var actual=Array.isArray(state[key])?'array':(state[key]===null?'null':typeof state[key]);if(actual!==expected)add('state.'+key,'expected '+expected)});
-    _validateHabitRecords(state.habits,add,state);
-    _validateDailyBasicsState(state,add);
-    _validateChallengeRecords(state.challenges,state.habits,add,state.__winterArcHabitIntegrationV2===true);
-    _validateWinterArcDomains(state,add);
-    _validateV75Domains(state,add);
-    _validateV76Finance(state,add);
+    if(!options.envelopeOnly){
+      _validateHabitRecords(state.habits,add,state);
+      _validateDailyBasicsState(state,add);
+      _validateChallengeRecords(state.challenges,state.habits,add,state.__winterArcHabitIntegrationV2===true);
+      _validateWinterArcDomains(state,add);
+      if(!options.skipV75Validation)_validateV75Domains(state,add,options.skipCrossDomainReferences===true);
+      _validateV76Finance(state,add,options.skipCrossDomainReferences===true);
+    }
     if(options.requireCore&&state.trainingPlan===undefined)add('state.trainingPlan','required data area is missing');
     if(options.requireCore&&state.weeklyIntention===undefined)add('state.weeklyIntention','required data area is missing');
     if(state.trainingPlan!==undefined&&state.trainingPlan!==null&&(typeof state.trainingPlan!=='object'||Array.isArray(state.trainingPlan)))add('state.trainingPlan','expected object or null');
@@ -410,8 +415,14 @@ function _safeCloudCode(error){
   var source=error&&error.error?error.error:error;var code=source&&source.code?String(source.code).toLowerCase():'unknown';
   code=code.replace(/^firestore\//,'').replace(/[^a-z0-9_\/-]/g,'').slice(0,80);return code||'unknown';
 }
+function _knownDataDomain(domain){return !!(domain&&DEFAULT_STATE&&Object.prototype.hasOwnProperty.call(DEFAULT_STATE,domain)&&_validDomainName(domain))}
+function _safeSyncLog(error,operation,options){var issue=_classifyCloudError(error,operation,options);return ['sync',issue.code,issue.operation,issue.domain||'root',issue.field||'state',issue.reason||''].join(' | ')}
 function _classifyCloudError(error,operation,options){
   options=options||{};var code=_safeCloudCode(error);var offline=typeof navigator!=='undefined'&&navigator.onLine===false;var category='unknown';
+  var safe=error&&error.safeIssue&&typeof error.safeIssue==='object'?error.safeIssue:{};var requestedDomain=options.domain||safe.domain;
+  var safeStage=typeof safe.stage==='string'?safe.stage.replace(/[^a-z0-9-]/gi,'').slice(0,40):null;
+  var safeField=typeof safe.field==='string'&&/^state(?:[.][A-Za-z0-9_$-]+|\[\]|[.]\{key\})*$/.test(safe.field)?safe.field.slice(0,160):null;
+  var safeReason=typeof safe.reason==='string'&&/^[A-Za-z0-9 .,()'’–—/-]{1,180}$/.test(safe.reason)?safe.reason.slice(0,180):null;
   if(operation==='auth-persistence')category='auth-persistence';
   else if(code==='unauthenticated'||code.indexOf('auth/')===0&&code!=='auth/network-request-failed')category='auth';
   else if(code==='permission-denied')category='rules';
@@ -425,7 +436,7 @@ function _classifyCloudError(error,operation,options){
     data:{message:'A cloud data check stopped sync to protect your saved information.',guidance:'Review the error code and failing area. Do not clear local data or the offline queue.'},
     unknown:{message:'Cloud sync needs attention. Your changes remain queued on this device.',guidance:'Retry once. If the issue continues, use the code below when reviewing Firebase configuration or logs.'}
   }[category];
-  return {category:category,code:code,operation:operation||'sync',domain:options.domain&&_validDomainName(options.domain)?options.domain:null,message:copy.message,guidance:copy.guidance,retryable:category==='network'||category==='auth-persistence'||category==='unknown',autoRetry:category==='network',occurredAt:new Date().toISOString()};
+  return {category:category,code:code,operation:operation||'sync',domain:_knownDataDomain(requestedDomain)?requestedDomain:null,stage:safeStage||null,field:safeField||null,reason:safeReason||null,message:copy.message,guidance:copy.guidance,retryable:category==='network'||category==='auth-persistence'||category==='unknown',autoRetry:category==='network',occurredAt:new Date().toISOString()};
 }
 function _issuePriority(issue){return {auth:5,rules:4,data:4,'auth-persistence':3,unknown:2,network:1}[issue&&issue.category]||0}
 function _setCloudIssue(error,operation,options){
@@ -438,25 +449,76 @@ function _clearCloudIssue(operation){
   _cloudIssue=null;_cancelSyncRetry(true);_updateSyncPresentation();return true;
 }
 function _localMetadata(){return {schemaVersion:LIFEHUB_SCHEMA_VERSION,savedAt:new Date().toISOString(),clientId:_clientId,domainRevisions:_clone(_domainRevisions),domainExists:_clone(_domainExists)}}
-function _persistRevisionMetadata(){try{localStorage.setItem(LIFEHUB_META_KEY,JSON.stringify(_localMetadata()));return true}catch(e){console.warn('Local sync metadata save failed:',e);return false}}
-function _persistLocalState(){
-  var previousRaw=null,previousMeta=null,hadRaw=false,hadMeta=false;
-  try{previousRaw=localStorage.getItem(KEY);previousMeta=localStorage.getItem(LIFEHUB_META_KEY);hadRaw=previousRaw!==null;hadMeta=previousMeta!==null}catch(readError){}
-  try{
-    var raw=JSON.stringify(STATE);localStorage.setItem(KEY,raw);
-    localStorage.setItem(LIFEHUB_META_KEY,JSON.stringify(_localMetadata()));
-    _storageIssue=false;_storageMessage='';return true;
-  }catch(e){
-    try{if(hadRaw)localStorage.setItem(KEY,previousRaw);else localStorage.removeItem(KEY);if(hadMeta)localStorage.setItem(LIFEHUB_META_KEY,previousMeta);else localStorage.removeItem(LIFEHUB_META_KEY)}catch(restoreError){console.warn('Previous local state could not be restored:',restoreError)}
-    console.error('Local state save failed:',e);_storageIssue=true;_storageMessage='This device could not save locally. Keep this tab open while storage is checked.';setSyncStatus('storage');_showTrustNotice(_storageMessage);return false;
-  }
+function _journalHasOnly(value,allowed){return Object.keys(value).every(function(key){return allowed.indexOf(key)!==-1})}
+function _validJournalRevision(value){return Number.isSafeInteger(value)&&value>=0}
+function _validJournalTimestamp(value,nullable){return nullable&&value===null||typeof value==='string'&&value.length<=40&&!isNaN(Date.parse(value))}
+function _validJournalClientId(value){return typeof value==='string'&&value.length>=1&&value.length<=120}
+function _validJournalDomainCandidate(state,domain,data,deleted){
+  if(!_knownDataDomain(domain))return false;
+  if(deleted)return data===null;
+  if(data===undefined)return false;
+  var candidate=_clone(state);candidate[domain]=_clone(data);return validateLifeHubState(candidate,{importMode:false,requireCore:true,strictCurrent:true,skipCrossDomainReferences:true}).ok;
 }
-function _persistQueue(){try{localStorage.setItem(LIFEHUB_QUEUE_KEY,JSON.stringify(_pendingDomains));return true}catch(e){console.warn('Sync queue could not be stored:',e);_storageIssue=true;_storageMessage='Changes are syncing from memory, but this device could not store the offline queue.';setSyncStatus('storage');_showTrustNotice(_storageMessage);return false}}
-function _persistConflicts(){try{localStorage.setItem(LIFEHUB_CONFLICT_KEY,JSON.stringify(_syncConflicts));return true}catch(e){console.warn('Conflict details could not be stored:',e);_storageIssue=true;_storageMessage='A sync choice is held in this tab, but this device could not store it for reload.';return false}}
+function _validJournalMetadata(value){
+  if(!_isPlainRecord(value)||!_journalHasOnly(value,['schemaVersion','savedAt','clientId','domainRevisions','domainExists'])||value.schemaVersion!==LIFEHUB_SCHEMA_VERSION||!_validJournalTimestamp(value.savedAt,false)||!_validJournalClientId(value.clientId)||!_isPlainRecord(value.domainRevisions)||!_isPlainRecord(value.domainExists))return false;
+  return Object.keys(value.domainRevisions).every(function(domain){return _knownDataDomain(domain)&&_validJournalRevision(value.domainRevisions[domain])})&&Object.keys(value.domainExists).every(function(domain){return _knownDataDomain(domain)&&typeof value.domainExists[domain]==='boolean'});
+}
+function _validJournalQueue(value,state){
+  if(!_isPlainRecord(value))return false;
+  return Object.keys(value).every(function(domain){var item=value[domain];if(!_knownDataDomain(domain)||!_isPlainRecord(item)||!_journalHasOnly(item,['domain','data','deleted','baseRevision','baseKnown','baseData','baseDeleted','queuedAt','clientId'])||item.domain!==domain||typeof item.deleted!=='boolean'||!_validJournalRevision(item.baseRevision)||typeof item.baseKnown!=='boolean'||typeof item.baseDeleted!=='boolean'||!_validJournalTimestamp(item.queuedAt,false)||!_validJournalClientId(item.clientId))return false;if(!item.baseKnown&&(item.baseRevision!==0||item.baseDeleted!==true||item.baseData!==null))return false;if(!_validJournalDomainCandidate(state,domain,item.data,item.deleted)||!_validJournalDomainCandidate(state,domain,item.baseData,item.baseDeleted))return false;var stateHas=Object.prototype.hasOwnProperty.call(state,domain);return item.deleted?!stateHas:stateHas&&_same(item.data,state[domain])});
+}
+function _validJournalConflicts(value,state,queue){
+  if(!_isPlainRecord(value))return false;
+  return Object.keys(value).every(function(domain){var item=value[domain],allowed=['domain','localData','localDeleted','localQueuedAt','baseRevision','cloudData','cloudDeleted','remoteData','remoteDeleted','cloudRevision','cloudUpdatedAt','mergeReason','conflictCount'];if(!_knownDataDomain(domain)||Object.prototype.hasOwnProperty.call(queue,domain)||!_isPlainRecord(item)||!_journalHasOnly(item,allowed)||item.domain!==domain||typeof item.localDeleted!=='boolean'||typeof item.cloudDeleted!=='boolean'||typeof item.remoteDeleted!=='boolean'||!_validJournalRevision(item.baseRevision)||!_validJournalRevision(item.cloudRevision)||item.cloudRevision<item.baseRevision||!_validJournalTimestamp(item.localQueuedAt,true)||!_validJournalTimestamp(item.cloudUpdatedAt,true)||item.mergeReason!==null&&(typeof item.mergeReason!=='string'||item.mergeReason.length>80)||!Number.isSafeInteger(item.conflictCount)||item.conflictCount<0)return false;if(!_validJournalDomainCandidate(state,domain,item.localData,item.localDeleted)||!_validJournalDomainCandidate(state,domain,item.cloudData,item.cloudDeleted)||!_validJournalDomainCandidate(state,domain,item.remoteData,item.remoteDeleted))return false;var stateHas=Object.prototype.hasOwnProperty.call(state,domain);return item.localDeleted?!stateHas:stateHas&&_same(item.localData,state[domain])});
+}
+function _validJournalSnapshots(value,state){
+  if(!_isPlainRecord(value)||!_journalHasOnly(value,['local','cloud','domainSnapshotLoaded','bootstrapCloudReadFailed','bootstrapDirtyDomains','lastCloudUpdatedAt'])||!_isPlainRecord(value.local)||!_same(value.local,state)||!_isPlainRecord(value.cloud)||typeof value.domainSnapshotLoaded!=='boolean'||typeof value.bootstrapCloudReadFailed!=='boolean'||!_isPlainRecord(value.bootstrapDirtyDomains)||!_validJournalTimestamp(value.lastCloudUpdatedAt,true))return false;
+  if(!Object.keys(value.cloud).every(function(domain){return value.cloud[domain]!==undefined&&_validJournalDomainCandidate(state,domain,value.cloud[domain],false)}))return false;
+  return Object.keys(value.bootstrapDirtyDomains).every(function(domain){return _knownDataDomain(domain)&&value.bootstrapDirtyDomains[domain]===true});
+}
+function _validJournalRelationships(metadata,queue,snapshots){
+  var cloud=snapshots.cloud;
+  if(!Object.keys(metadata.domainExists).every(function(domain){return metadata.domainExists[domain]!==true||Object.prototype.hasOwnProperty.call(metadata.domainRevisions,domain)}))return false;
+  if(!Object.keys(cloud).every(function(domain){return metadata.domainExists[domain]!==false}))return false;
+  return Object.keys(queue).every(function(domain){var item=queue[domain],cloudHas=Object.prototype.hasOwnProperty.call(cloud,domain),exists=metadata.domainExists[domain]===true,revision=Number(metadata.domainRevisions[domain]||0);if(!item.baseKnown)return !cloudHas&&!exists;if(item.baseDeleted===cloudHas)return false;if(!item.baseDeleted&&!_same(item.baseData,cloud[domain]))return false;return item.baseRevision===(exists?revision:0)});
+}
+function _validJournalGeneration(value){
+  if(!value||typeof value!=='object'||Array.isArray(value)||!_journalHasOnly(value,['version','generation','state','metadata','queue','conflicts','snapshots'])||value.version!==1||!Number.isSafeInteger(value.generation)||value.generation<1)return false;
+  if(!_isPlainRecord(value.state)||!validateLifeHubState(value.state,{importMode:false,requireCore:true,strictCurrent:true}).ok||!_validJournalMetadata(value.metadata)||!_validJournalQueue(value.queue,value.state)||!_validJournalConflicts(value.conflicts,value.state,value.queue)||!_validJournalSnapshots(value.snapshots,value.state)||!_validJournalRelationships(value.metadata,value.queue,value.snapshots))return false;
+  return true;
+}
+function _readJournalSlot(slot){
+  if(slot!==0&&slot!==1)return null;
+  try{var raw=localStorage.getItem(LIFEHUB_JOURNAL_SLOT_KEYS[slot]);if(!raw)return null;var value=JSON.parse(raw);return _validJournalGeneration(value)?value:null}catch(e){return null}
+}
+function _journalGenerationCandidates(){
+  var head=null;try{var raw=localStorage.getItem(LIFEHUB_JOURNAL_HEAD_KEY);if(raw==='0'||raw==='1')head=Number(raw)}catch(e){}
+  var order=head===null?[0,1]:[head,head===0?1:0],out=[];order.forEach(function(slot){var value=_readJournalSlot(slot);if(value)out.push({slot:slot,value:value})});return out;
+}
+var _committedGeneration=null;
+var _committedGenerationSlot=null;
+function _applyJournalGeneration(record){
+  STATE=_clone(record.state);_domainRevisions=_clone(record.metadata.domainRevisions);_domainExists=_clone(record.metadata.domainExists);_pendingDomains=_clone(record.queue);_syncConflicts=_clone(record.conflicts);
+  var snapshots=record.snapshots;_localSnapshots=_clone(snapshots.local);_cloudData=_clone(snapshots.cloud);_domainSnapshotLoaded=snapshots.domainSnapshotLoaded===true;_bootstrapCloudReadFailed=snapshots.bootstrapCloudReadFailed===true;_bootstrapDirtyDomains=_clone(snapshots.bootstrapDirtyDomains||{});if(typeof _lastCloudUpdatedAt!=='undefined')_lastCloudUpdatedAt=snapshots.lastCloudUpdatedAt||null;
+}
+function _journalPayload(generation){return {version:1,generation:generation,state:_clone(STATE),metadata:_localMetadata(),queue:_clone(_pendingDomains),conflicts:_clone(_syncConflicts),snapshots:{local:_clone(_localSnapshots),cloud:_clone(_cloudData),domainSnapshotLoaded:_domainSnapshotLoaded===true,bootstrapCloudReadFailed:_bootstrapCloudReadFailed===true,bootstrapDirtyDomains:_clone(_bootstrapDirtyDomains),lastCloudUpdatedAt:typeof _lastCloudUpdatedAt==='undefined'?null:_lastCloudUpdatedAt}}}
+function _mirrorLegacyGeneration(record){
+  [[KEY,record.state],[LIFEHUB_META_KEY,record.metadata],[LIFEHUB_QUEUE_KEY,record.queue],[LIFEHUB_CONFLICT_KEY,record.conflicts]].forEach(function(pair){try{localStorage.setItem(pair[0],JSON.stringify(pair[1]))}catch(e){console.warn('Legacy local storage mirror could not be updated.')}});
+}
+function _persistJournalGeneration(){
+  var candidates=_journalGenerationCandidates(),maxGeneration=0;candidates.forEach(function(item){maxGeneration=Math.max(maxGeneration,item.value.generation)});
+  var currentSlot=null;try{var rawHead=localStorage.getItem(LIFEHUB_JOURNAL_HEAD_KEY);if(rawHead==='0'||rawHead==='1')currentSlot=Number(rawHead)}catch(e){}
+  var nextSlot=currentSlot===0?1:0,payload=_journalPayload(maxGeneration+1),raw;
+  try{raw=JSON.stringify(payload);localStorage.setItem(LIFEHUB_JOURNAL_SLOT_KEYS[nextSlot],raw);var checked=_readJournalSlot(nextSlot);if(!checked||checked.generation!==payload.generation||!_same(checked,payload))throw new Error('incomplete-generation');localStorage.setItem(LIFEHUB_JOURNAL_HEAD_KEY,String(nextSlot))}catch(e){console.error('Local state save failed.');_storageIssue=true;_storageMessage='This device could not save locally. Keep this tab open while storage is checked.';setSyncStatus('storage');_showTrustNotice(_storageMessage);return false}
+  _storageIssue=false;_storageMessage='';_committedGeneration=_clone(payload);_committedGenerationSlot=nextSlot;if(typeof _lifeHubStartupGeneration!=='undefined')_lifeHubStartupGeneration=_clone(payload);if(typeof _lifeHubStartupGenerationSlot!=='undefined')_lifeHubStartupGenerationSlot=nextSlot;_mirrorLegacyGeneration(payload);return true;
+}
+function _persistLocalState(){return _persistJournalGeneration()}
 function _restorePersistenceMetadata(){
-  try{var meta=JSON.parse(localStorage.getItem(LIFEHUB_META_KEY)||'{}');if(meta&&typeof meta==='object'){if(meta.domainRevisions&&typeof meta.domainRevisions==='object')_domainRevisions=meta.domainRevisions;if(meta.domainExists&&typeof meta.domainExists==='object')_domainExists=meta.domainExists}}catch(e){_domainRevisions={};_domainExists={}}
-  try{var queued=JSON.parse(localStorage.getItem(LIFEHUB_QUEUE_KEY)||'{}');if(queued&&typeof queued==='object'&&!Array.isArray(queued))_pendingDomains=queued}catch(e){_pendingDomains={}}
-  try{var conflicts=JSON.parse(localStorage.getItem(LIFEHUB_CONFLICT_KEY)||'{}');if(conflicts&&typeof conflicts==='object'&&!Array.isArray(conflicts))_syncConflicts=conflicts}catch(e){_syncConflicts={}}
+  var startup=typeof _lifeHubStartupGeneration!=='undefined'&&_validJournalGeneration(_lifeHubStartupGeneration)?{slot:typeof _lifeHubStartupGenerationSlot==='number'?_lifeHubStartupGenerationSlot:null,value:_lifeHubStartupGeneration}:null;
+  var chosen=startup||_journalGenerationCandidates()[0];if(chosen){_committedGeneration=_clone(chosen.value);_committedGenerationSlot=chosen.slot;_applyJournalGeneration(chosen.value);return}
+  try{var meta=JSON.parse(localStorage.getItem(LIFEHUB_META_KEY)||'{}');if(_isPlainRecord(meta)){if(_isPlainRecord(meta.domainRevisions))_domainRevisions=meta.domainRevisions;if(_isPlainRecord(meta.domainExists))_domainExists=meta.domainExists}}catch(e){_domainRevisions={};_domainExists={}}
+  try{var queued=JSON.parse(localStorage.getItem(LIFEHUB_QUEUE_KEY)||'{}');if(_isPlainRecord(queued))_pendingDomains=queued}catch(e){_pendingDomains={}}
+  try{var conflicts=JSON.parse(localStorage.getItem(LIFEHUB_CONFLICT_KEY)||'{}');if(_isPlainRecord(conflicts))_syncConflicts=conflicts}catch(e){_syncConflicts={}}
 }
 _restorePersistenceMetadata();
 
@@ -570,6 +632,24 @@ function _mergeHabitDomainChange(pending,remote){
 }
 
 var LIFEHUB_KEYED_MERGE_DOMAINS={trainingSessions:true,dailyCheckIns:true,weeklyCheckIns:true,paydayCheckIns:true};
+var LIFEHUB_ARRAY_MERGE_DOMAINS={goals:true,workouts:true,income:true,expenses:true,accounts:true,debts:true,savingsGoals:true,relationships:true,gratitude:true,wishlist:true,watchlist:true,debtPayments:true,debtCharges:true,plannedPayments:true,savingsDeposits:true,savingsWithdrawals:true,reminders:true,commitments:true,netWorthSnapshots:true,trainingEvents:true,tasks:true};
+function _arrayByStableId(items){var map=Object.create(null),valid=Array.isArray(items);(items||[]).forEach(function(item){if(!item||typeof item!=='object'||Array.isArray(item)||typeof item.id!=='string'||!item.id||map[item.id])valid=false;else map[item.id]=item});return {valid:valid,map:map}}
+function _mergeArrayDomainChange(pending,remote){
+  if(!pending||pending.baseKnown!==true)return {clean:false,reason:'missing-base'};
+  var base=pending.baseDeleted?null:pending.baseData,local=pending.deleted?null:pending.data,cloud=remote.deleted?null:remote.data;
+  if(!Array.isArray(base)||!Array.isArray(local)||!Array.isArray(cloud))return _mergeKeyedDomainChange(pending,remote);
+  var b=_arrayByStableId(base),l=_arrayByStableId(local),r=_arrayByStableId(cloud);if(!b.valid||!l.valid||!r.valid)return {clean:false,reason:'invalid-stable-id-array'};
+  var order=[];cloud.concat(local,base).forEach(function(item){if(order.indexOf(item.id)===-1)order.push(item.id)});var localOut=[],cloudOut=[],conflicts=[];
+  order.forEach(function(id){var merged=_mergeSlot(_slot(!!b.map[id],b.map[id]),_slot(!!l.map[id],l.map[id]),_slot(!!r.map[id],r.map[id]));if(merged.conflict){conflicts.push({recordId:id,fields:['record']});if(merged.local.present)localOut.push(_clone(merged.local.value));if(merged.cloud.present)cloudOut.push(_clone(merged.cloud.value))}else if(merged.result.present){localOut.push(_clone(merged.result.value));cloudOut.push(_clone(merged.result.value))}});
+  return {clean:conflicts.length===0,merged:conflicts.length?null:localOut,deleted:false,localCandidate:localOut,localDeleted:false,cloudCandidate:cloudOut,cloudDeleted:false,conflicts:conflicts};
+}
+function _mergeReviewDomainChange(pending,remote){
+  if(!pending||pending.baseKnown!==true)return {clean:false,reason:'missing-base'};var base=pending.baseDeleted?null:pending.baseData,local=pending.deleted?null:pending.data,cloud=remote.deleted?null:remote.data;
+  if(!_isPlainRecord(base)||!_isPlainRecord(local)||!_isPlainRecord(cloud))return _mergeKeyedDomainChange(pending,remote);var sections={},localOut={},cloudOut={},conflicts=[];Object.keys(base).concat(Object.keys(local),Object.keys(cloud)).forEach(function(key){sections[key]=true});
+  Object.keys(sections).sort().forEach(function(section){var b=base[section],l=local[section],r=cloud[section];if(_isPlainRecord(b)&&_isPlainRecord(l)&&_isPlainRecord(r)){var keys={};Object.keys(b).concat(Object.keys(l),Object.keys(r)).forEach(function(key){keys[key]=true});var lo={},co={};Object.keys(keys).sort().forEach(function(key){var merged=_mergeSlot(_slot(Object.prototype.hasOwnProperty.call(b,key),b[key]),_slot(Object.prototype.hasOwnProperty.call(l,key),l[key]),_slot(Object.prototype.hasOwnProperty.call(r,key),r[key]));if(merged.conflict){conflicts.push({recordId:section,fields:['record']});_assignSlot(lo,key,merged.local);_assignSlot(co,key,merged.cloud)}else{_assignSlot(lo,key,merged.result);_assignSlot(co,key,merged.result)}});localOut[section]=lo;cloudOut[section]=co;return}var slot=_mergeSlot(_slot(Object.prototype.hasOwnProperty.call(base,section),b),_slot(Object.prototype.hasOwnProperty.call(local,section),l),_slot(Object.prototype.hasOwnProperty.call(cloud,section),r));if(slot.conflict){conflicts.push({recordId:section,fields:['record']});_assignSlot(localOut,section,slot.local);_assignSlot(cloudOut,section,slot.cloud)}else{_assignSlot(localOut,section,slot.result);_assignSlot(cloudOut,section,slot.result)}});
+  return {clean:conflicts.length===0,merged:conflicts.length?null:localOut,deleted:false,localCandidate:localOut,localDeleted:false,cloudCandidate:cloudOut,cloudDeleted:false,conflicts:conflicts};
+}
+function _mergeDomainChange(domain,pending,remote){if(domain==='habits')return _mergeHabitDomainChange(pending,remote);if(domain==='reading')return _mergeReadingDomainChange(pending,remote);if(domain==='reviews')return _mergeReviewDomainChange(pending,remote);if(LIFEHUB_ARRAY_MERGE_DOMAINS[domain])return _mergeArrayDomainChange(pending,remote);if(LIFEHUB_KEYED_MERGE_DOMAINS[domain])return _mergeKeyedDomainChange(pending,remote);return null}
 function _mergeKeyedDomainChange(pending,remote){
   if(!pending||pending.baseKnown!==true)return {clean:false,reason:'missing-base'};
   var baseSlot=_slot(!pending.baseDeleted,pending.baseData),localSlot=_slot(!pending.deleted,pending.data),remoteSlot=_slot(!remote.deleted,remote.data);
@@ -607,7 +687,7 @@ function _queueDomain(domain,value,deleted,force){
   var item={
     domain:domain,data:deleted?null:_clone(value),deleted:!!deleted,
     baseRevision:existing?Number(existing.baseRevision||0):Number(_domainRevisions[domain]||0),
-    baseKnown:existing?existing.baseKnown===true:!!_domainSnapshotLoaded,
+    baseKnown:existing?existing.baseKnown===true:(cloudHas||_domainExists[domain]===true),
     baseData:existing?_clone(existing.baseData):(cloudHas?_clone(_cloudData[domain]):null),
     baseDeleted:existing?!!existing.baseDeleted:!cloudHas,
     queuedAt:new Date().toISOString(),clientId:_clientId
@@ -621,18 +701,17 @@ function _changedDomains(previous,current,forceAll){
   return changed;
 }
 function saveState(options){
-  options=options||{};
-  var validation=validateLifeHubState(STATE,{importMode:false});
-  if(!validation.ok){console.error('State was not saved:',validation.errors);setSyncStatus('storage');_showTrustNotice('A data check stopped this save: '+validation.errors[0]);return false}
-  var previous=_clone(_localSnapshots||{});
-  var changed=_changedDomains(previous,STATE,!!options.forceAll);
-  if(!_persistLocalState())return false;
+  options=options||{};var recovery=_captureLastKnownGoodState(),prepared;
+  try{prepared=_prepareOrError(STATE,{importMode:false})}catch(error){_restoreLastKnownGoodState(recovery,true);var issue=_classifyCloudError(error,'save');console.error(['State save rejected',issue.domain||'root',issue.field||'state',issue.reason||''].join(' | '));setSyncStatus('storage');_showTrustNotice('A data check stopped this save. Existing data was left unchanged.');return false}
+  var transaction=recovery.memory;var previous=_clone(_localSnapshots||{}),candidate=prepared.state;
+  var changed=_changedDomains(previous,candidate,!!options.forceAll);STATE=candidate;
   if(!_syncReady)changed.forEach(function(domain){_bootstrapDirtyDomains[domain]=true});
-  if(_capturedUndo&&!options.suppressUndo&&changed.length){_undoRecord={label:_capturedUndo.label||options.undoLabel||'Change',state:_capturedUndo.state,createdAt:Date.now()};_capturedUndo=null;showUndoToast(_undoRecord.label)}else if(options.suppressUndo){_capturedUndo=null}
+  else changed.forEach(function(domain){var has=Object.prototype.hasOwnProperty.call(STATE,domain);_queueDomain(domain,STATE[domain],!has,!!options.forceAll)});
   _localSnapshots=_clone(STATE);
+  try{_commitSyncRecordsOrRestore(transaction)}catch(error){return false}
+  if(_capturedUndo&&!options.suppressUndo&&changed.length){_undoRecord={label:_capturedUndo.label||options.undoLabel||'Change',state:_capturedUndo.state,createdAt:Date.now()};_capturedUndo=null;showUndoToast(_undoRecord.label)}else if(options.suppressUndo){_capturedUndo=null}
   if(!_syncReady)return true;
-  changed.forEach(function(domain){var has=Object.prototype.hasOwnProperty.call(STATE,domain);_queueDomain(domain,STATE[domain],!has,!!options.forceAll)});
-  _persistQueue();_updateSyncPresentation();
+  _updateSyncPresentation();
   if(_firebaseReady&&syncDoc&&_authUser)_scheduleCloudFlush();
   else if(!_firebaseReady||!syncDoc)_setCloudIssue({code:'firebase-unavailable'},'write');
   else if(!_authUser)_setCloudIssue({code:'unauthenticated'},'auth');
@@ -688,8 +767,8 @@ function _attemptCloudRecovery(manual){
 function retryCloudSync(){return _attemptCloudRecovery(true)}
 function _scheduleCloudFlush(){if(!_syncReady||_syncRetryTimer)return;clearTimeout(_syncTimeout);_syncTimeout=setTimeout(function(){_syncTimeout=null;_flushPendingWrites()},700)}
 
-function _recordConflict(domain,pending,remote,merge){
-  merge=merge||{};
+function _recordConflict(domain,pending,remote,merge,deferCommit){
+  merge=merge||{};var snapshot=deferCommit?null:_captureSyncTransactionState();
   var hasLocalCandidate=Object.prototype.hasOwnProperty.call(merge,'localCandidate');
   var hasCloudCandidate=Object.prototype.hasOwnProperty.call(merge,'cloudCandidate');
   _syncConflicts[domain]={
@@ -707,9 +786,9 @@ function _recordConflict(domain,pending,remote,merge){
     mergeReason:merge.reason||null,
     conflictCount:Array.isArray(merge.conflicts)?merge.conflicts.length:0
   };
-  var persisted=_persistConflicts();
-  if(persisted){delete _pendingDomains[domain];_persistQueue()}
-  _updateSyncPresentation();return persisted;
+  delete _pendingDomains[domain];
+  if(!deferCommit){_commitSyncRecordsOrRestore(snapshot);_updateSyncPresentation()}
+  return true;
 }
 function _writeOneDomain(domain){
   var pending=_pendingDomains[domain];if(!pending||_syncConflicts[domain])return Promise.resolve();
@@ -718,40 +797,39 @@ function _writeOneDomain(domain){
     return tx.get(ref).then(function(snap){
       var remote=snap.exists?snap.data():{};var revision=Number(remote.revision||0);
       var writeData=pending.data,writeDeleted=!!pending.deleted,merge=null;
+      if(snap.exists&&writeDeleted===!!remote.deleted&&(writeDeleted||_same(writeData,remote.data)))return {conflict:false,revision:revision,data:writeDeleted?null:_clone(remote.data),deleted:writeDeleted,merged:false,converged:true};
       if(revision!==Number(pending.baseRevision||0)){
         var remoteInfo={data:remote.data,deleted:!!remote.deleted,revision:revision,updatedAt:_timestampText(remote.updatedAt)};
-        if(domain==='habits')merge=_mergeHabitDomainChange(pending,remoteInfo);
-        else if(domain==='reading')merge=_mergeReadingDomainChange(pending,remoteInfo);
-        else if(LIFEHUB_KEYED_MERGE_DOMAINS[domain])merge=_mergeKeyedDomainChange(pending,remoteInfo);
-        else return {conflict:true,remote:remoteInfo};
+        merge=_mergeDomainChange(domain,pending,remoteInfo);
+        if(!merge)return {conflict:true,remote:remoteInfo};
         if(!merge.clean)return {conflict:true,remote:remoteInfo,merge:merge};
         writeDeleted=merge.deleted===true;writeData=writeDeleted?null:_clone(merge.merged);
+        if(writeDeleted===!!remote.deleted&&(writeDeleted||_same(writeData,remote.data)))return {conflict:false,revision:revision,data:writeDeleted?null:_clone(remote.data),deleted:writeDeleted,merged:true,converged:true};
       }
+      var writeCandidate=_clone(STATE);_applyDomain(writeCandidate,domain,{data:writeData,deleted:writeDeleted});var writeCheck=validateLifeHubState(writeCandidate,{importMode:false,requireCore:true});if(!writeCheck.ok){var writeError=new Error('Prepared domain write failed validation');writeError.code='data-validation';writeError.safeIssue=_safeValidationLocation(writeCheck.errors[0],'transaction');throw writeError}
       tx.set(ref,{data:writeDeleted?null:writeData,deleted:writeDeleted,revision:revision+1,schemaVersion:LIFEHUB_SCHEMA_VERSION,updatedAt:firebase.firestore.FieldValue.serverTimestamp(),updatedBy:_clientId});
       return {conflict:false,revision:revision+1,data:_clone(writeData),deleted:writeDeleted,merged:!!merge};
     });
   }).then(function(result){
+    var localCommit=_captureSyncTransactionState();
     if(result&&result.conflict){_recordConflict(domain,_pendingDomains[domain]||pending,result.remote,result.merge);return}
-    _domainRevisions[domain]=result.revision;_domainExists[domain]=true;_persistRevisionMetadata();
+    _domainRevisions[domain]=result.revision;_domainExists[domain]=true;
     if(result.deleted)delete _cloudData[domain];else _cloudData[domain]=_clone(result.data);
     if(_pendingDomains[domain]!==pending){
       var replacement=_pendingDomains[domain];
-      if(domain==='reading'||LIFEHUB_KEYED_MERGE_DOMAINS[domain]){
-        var rebaseBase={baseKnown:true,baseDeleted:!!pending.deleted,baseData:pending.deleted?null:_clone(pending.data),deleted:!!replacement.deleted,data:replacement.deleted?null:_clone(replacement.data)};
-        var rebaseRemote={deleted:!!result.deleted,data:result.deleted?null:_clone(result.data),revision:result.revision};
-        var rebased=domain==='reading'?_mergeReadingDomainChange(rebaseBase,rebaseRemote):_mergeKeyedDomainChange(rebaseBase,rebaseRemote);
-        if(!rebased.clean){_recordConflict(domain,replacement,rebaseRemote,rebased);return}
-        replacement.deleted=rebased.deleted===true;replacement.data=replacement.deleted?null:_clone(rebased.merged);_applyDomain(STATE,domain,{data:replacement.data,deleted:replacement.deleted});_localSnapshots=_clone(STATE);_persistLocalState();
-      }
-      if(domain!=='habits'&&_pendingDomains[domain]){
+      var rebaseBase={baseKnown:true,baseDeleted:!!pending.deleted,baseData:pending.deleted?null:_clone(pending.data),deleted:!!replacement.deleted,data:replacement.deleted?null:_clone(replacement.data)};
+      var rebaseRemote={deleted:!!result.deleted,data:result.deleted?null:_clone(result.data),revision:result.revision};
+      var rebased=_mergeDomainChange(domain,rebaseBase,rebaseRemote);
+      if(rebased){if(!rebased.clean){_recordConflict(domain,replacement,rebaseRemote,rebased);return}replacement.deleted=rebased.deleted===true;replacement.data=replacement.deleted?null:_clone(rebased.merged);_applyDomain(STATE,domain,{data:replacement.data,deleted:replacement.deleted});_localSnapshots=_clone(STATE)}
+      if(_pendingDomains[domain]){
         _pendingDomains[domain].baseRevision=result.revision;_pendingDomains[domain].baseKnown=true;_pendingDomains[domain].baseData=result.deleted?null:_clone(result.data);_pendingDomains[domain].baseDeleted=!!result.deleted;
       }
-      _persistQueue();return;
+      _commitSyncRecordsOrRestore(localCommit);return;
     }
     if(result.merged){
-      var mergedCandidate=_clone(STATE);_applyDomain(mergedCandidate,domain,{data:result.data,deleted:result.deleted});var prepared=_prepareOrError(mergedCandidate,{importMode:false});STATE=prepared.state;delete _pendingDomains[domain];Object.keys(prepared.repairs||{}).forEach(function(repairDomain){if(_syncConflicts[repairDomain])return;var has=Object.prototype.hasOwnProperty.call(STATE,repairDomain);_queueDomain(repairDomain,STATE[repairDomain],!has,false)});_localSnapshots=_clone(STATE);_persistLocalState();_persistQueue();emitLifeHubChange({action:'merge',domains:[domain].concat(Object.keys(prepared.repairs||{})),source:'sync'});return;
+      var mergedCandidate=_clone(STATE);_applyDomain(mergedCandidate,domain,{data:result.data,deleted:result.deleted});var prepared=_prepareOrError(mergedCandidate,{importMode:false});STATE=prepared.state;delete _pendingDomains[domain];Object.keys(prepared.repairs||{}).forEach(function(repairDomain){if(_syncConflicts[repairDomain])return;var has=Object.prototype.hasOwnProperty.call(STATE,repairDomain);_queueDomain(repairDomain,STATE[repairDomain],!has,false)});_localSnapshots=_clone(STATE);_commitSyncRecordsOrRestore(localCommit);emitLifeHubChange({action:'merge',domains:[domain].concat(Object.keys(prepared.repairs||{})),source:'sync'});return;
     }
-    delete _pendingDomains[domain];_persistQueue();
+    delete _pendingDomains[domain];_commitSyncRecordsOrRestore(localCommit);
   });
 }
 function _flushPendingWrites(){
@@ -764,9 +842,9 @@ function _flushPendingWrites(){
   return chain.then(function(){
     // Domain documents are authoritative. Root metadata is legacy discovery data,
     // so a metadata-only failure is logged without re-queuing successful domains.
-    return syncDoc.set({schemaVersion:LIFEHUB_SCHEMA_VERSION,domainStorage:true,updatedAt:firebase.firestore.FieldValue.serverTimestamp(),updatedBy:_clientId},{merge:true}).catch(function(e){console.warn('Non-critical root sync metadata update failed:',e)});
+    return syncDoc.set({schemaVersion:LIFEHUB_SCHEMA_VERSION,domainStorage:true,updatedAt:firebase.firestore.FieldValue.serverTimestamp(),updatedBy:_clientId},{merge:true}).catch(function(e){console.warn('Root sync metadata update failed: '+_safeCloudCode(e))});
   }).then(function(){_clearCloudIssue('write');return true}).catch(function(e){
-    console.warn('Domain sync paused:',e);_setCloudIssue(e,'write',{domain:activeDomain});return false;
+    console.warn(_safeSyncLog(e,'write',{domain:activeDomain}));_setCloudIssue(e,'write',{domain:activeDomain});return false;
   }).then(function(ok){
     _syncWriting=false;_updateSyncPresentation();
     if(ok&&Object.keys(_pendingDomains).length&&!_cloudIssue)_scheduleCloudFlush();
@@ -774,67 +852,143 @@ function _flushPendingWrites(){
   });
 }
 function _captureSyncTransactionState(){
-  var storage={};[KEY,LIFEHUB_META_KEY,LIFEHUB_QUEUE_KEY,LIFEHUB_CONFLICT_KEY].forEach(function(key){try{var value=localStorage.getItem(key);storage[key]={present:value!==null,value:value}}catch(e){storage[key]={unavailable:true}}});
-  return {state:_clone(STATE),cloudData:_clone(_cloudData),domainRevisions:_clone(_domainRevisions),domainExists:_clone(_domainExists),pendingDomains:_clone(_pendingDomains),syncConflicts:_clone(_syncConflicts),localSnapshots:_clone(_localSnapshots),domainSnapshotLoaded:_domainSnapshotLoaded,bootstrapCloudReadFailed:_bootstrapCloudReadFailed,bootstrapDirtyDomains:_clone(_bootstrapDirtyDomains),lastCloudUpdatedAt:typeof _lastCloudUpdatedAt==='undefined'?null:_lastCloudUpdatedAt,storage:storage};
+  return {state:_clone(STATE),cloudData:_clone(_cloudData),domainRevisions:_clone(_domainRevisions),domainExists:_clone(_domainExists),pendingDomains:_clone(_pendingDomains),syncConflicts:_clone(_syncConflicts),localSnapshots:_clone(_localSnapshots),domainSnapshotLoaded:_domainSnapshotLoaded,bootstrapCloudReadFailed:_bootstrapCloudReadFailed,bootstrapDirtyDomains:_clone(_bootstrapDirtyDomains),lastCloudUpdatedAt:typeof _lastCloudUpdatedAt==='undefined'?null:_lastCloudUpdatedAt};
 }
+function _captureLastKnownGoodState(){var memory=_captureSyncTransactionState();if(_isPlainRecord(_localSnapshots)&&Object.keys(_localSnapshots).length)memory.state=_clone(_localSnapshots);return {memory:memory,durable:_validJournalGeneration(_committedGeneration)?_clone(_committedGeneration):null,durableSlot:_committedGenerationSlot}}
 function _restoreSyncTransactionState(snapshot){
-  if(!snapshot)return;STATE=snapshot.state;_cloudData=snapshot.cloudData;_domainRevisions=snapshot.domainRevisions;_domainExists=snapshot.domainExists;_pendingDomains=snapshot.pendingDomains;_syncConflicts=snapshot.syncConflicts;_localSnapshots=snapshot.localSnapshots;_domainSnapshotLoaded=snapshot.domainSnapshotLoaded;_bootstrapCloudReadFailed=snapshot.bootstrapCloudReadFailed;_bootstrapDirtyDomains=snapshot.bootstrapDirtyDomains;if(typeof _lastCloudUpdatedAt!=='undefined')_lastCloudUpdatedAt=snapshot.lastCloudUpdatedAt;
-  Object.keys(snapshot.storage||{}).forEach(function(key){var slot=snapshot.storage[key];if(slot.unavailable)return;try{if(slot.present)localStorage.setItem(key,slot.value);else localStorage.removeItem(key)}catch(e){console.warn('Previous local sync state could not be restored:',e)}});
+  if(!snapshot)return;STATE=_clone(snapshot.state);_cloudData=_clone(snapshot.cloudData);_domainRevisions=_clone(snapshot.domainRevisions);_domainExists=_clone(snapshot.domainExists);_pendingDomains=_clone(snapshot.pendingDomains);_syncConflicts=_clone(snapshot.syncConflicts);_localSnapshots=_clone(snapshot.localSnapshots);_domainSnapshotLoaded=snapshot.domainSnapshotLoaded;_bootstrapCloudReadFailed=snapshot.bootstrapCloudReadFailed;_bootstrapDirtyDomains=_clone(snapshot.bootstrapDirtyDomains);if(typeof _lastCloudUpdatedAt!=='undefined')_lastCloudUpdatedAt=snapshot.lastCloudUpdatedAt;
 }
-function prepareDailyBasicsCandidate(raw,options){
-  options=options||{};if(!raw||typeof raw!=='object'||Array.isArray(raw))return {ok:false,code:'invalid-state',errors:['state: must be an object']};var candidate=_clone(raw);
-  Object.keys(DEFAULT_STATE||{}).forEach(function(domain){if(candidate[domain]===undefined)candidate[domain]=_clone(DEFAULT_STATE[domain])});
-  if(candidate.__lifeHubV76===true){var financeErrors=[];_validateV76Finance(candidate,function(path,message){financeErrors.push(path+': '+message)});if(financeErrors.length)return {ok:false,code:'current-validation',errors:financeErrors}}
-  candidate.challenges={};candidate.reading=_clone(DEFAULT_STATE.reading||{sessions:{},activeSessionId:null});
-  if(!_isPlainRecord(candidate.dailyCheckIns))candidate.dailyCheckIns={};else Object.keys(candidate.dailyCheckIns).forEach(function(key){var row=candidate.dailyCheckIns[key];if(!_validDateKey(key)||!_isPlainRecord(row)){delete candidate.dailyCheckIns[key];return}var clean={date:key};if(row.updatedAt!==undefined)clean.updatedAt=row.updatedAt;if(row.steps!==undefined)clean.steps=row.steps;if(row.sessionChoice==='recovery'||row.sessionChoice==='rest'||row.sessionChoice==='minimum')clean.sessionChoice=row.sessionChoice;candidate.dailyCheckIns[key]=clean});
-  if(!_isPlainRecord(candidate.trainingSessions))candidate.trainingSessions={};else Object.keys(candidate.trainingSessions).forEach(function(id){var session=candidate.trainingSessions[id];if(!session||session.planId!=='daily-basics-recurring-2026'&&typeof workoutOccurrenceForSession==='function'&&!workoutOccurrenceForSession(session))delete candidate.trainingSessions[id]});
-  normalizeLifeHubHabits(candidate);var migrationInput=_clone(candidate);migrationInput.__dailyBasicsV1=false;migrationInput.__lifeHubV76=false;var legacy=validateLifeHubState(migrationInput,{importMode:!!options.importMode,migrationInput:true,requireCore:true});if(!legacy.ok)return {ok:false,code:'legacy-validation',errors:legacy.errors};
-  var beforeReconcile=_clone(candidate),reconciled=typeof reconcileDailyBasicsState==='function'?reconcileDailyBasicsState(candidate):{ok:false,code:'migration-unavailable'};if(!reconciled.ok)return reconciled;candidate.__dailyBasicsV1=true;if(typeof migrateLifeHubV76==='function')migrateLifeHubV76(candidate);
-  var current=validateLifeHubState(candidate,{importMode:!!options.importMode,migrationInput:false,requireCore:true});if(!current.ok)return {ok:false,code:'current-validation',errors:current.errors};var repairs={};_changedDomains(beforeReconcile,candidate,false).forEach(function(domain){repairs[domain]={before:_clone(beforeReconcile[domain]),after:_clone(candidate[domain])}});return {ok:true,state:candidate,repairs:repairs};
+function _restoreLastKnownGoodState(snapshot,mirror){
+  if(!snapshot)return;if(_validJournalGeneration(snapshot.durable)){_applyJournalGeneration(snapshot.durable);_committedGeneration=_clone(snapshot.durable);_committedGenerationSlot=snapshot.durableSlot;if(mirror)_mirrorLegacyGeneration(snapshot.durable)}else _restoreSyncTransactionState(snapshot.memory);
 }
-function _prepareOrError(raw,options){var prepared=typeof prepareDailyBasicsCandidate==='function'?prepareDailyBasicsCandidate(raw,options):{ok:true,state:_clone(raw),repairs:{}};if(!prepared.ok){var error=new Error((prepared.errors&&prepared.errors[0])||prepared.message||'Daily Basics candidate preparation failed');error.code='data-validation';throw error}return prepared}
+function _commitSyncRecordsOrRestore(snapshot){if(_persistJournalGeneration())return true;_restoreSyncTransactionState(snapshot);var error=new Error('Durable local sync commit failed');error.code='failed-precondition';throw error}
+function _preparedJournalGeneration(){
+  var candidates=_journalGenerationCandidates();for(var i=0;i<candidates.length;i++){var prepared=prepareLifeHubCandidate(candidates[i].value.state,{importMode:false});if(prepared.ok)return {slot:candidates[i].slot,record:candidates[i].value,prepared:prepared}}
+  return null;
+}
+function _selectPreparedJournalGeneration(){
+  var selected=_preparedJournalGeneration();if(!selected)return null;_applyJournalGeneration(selected.record);STATE=selected.prepared.state;_committedGeneration=_clone(selected.record);_committedGenerationSlot=selected.slot;
+  try{if(localStorage.getItem(LIFEHUB_JOURNAL_HEAD_KEY)!==String(selected.slot))localStorage.setItem(LIFEHUB_JOURNAL_HEAD_KEY,String(selected.slot))}catch(e){console.warn('Journal head could not be repaired.')}
+  return selected;
+}
+function applyLifeHubStorageGeneration(headValue){
+  var recovery=_captureLastKnownGoodState();if(headValue!==undefined&&headValue!=='0'&&headValue!=='1'){_restoreLastKnownGoodState(recovery,true);_setCloudIssue({code:'data-validation',safeIssue:{stage:'journal',domain:null,field:'state',reason:'Stored data does not match the supported shape.'}},'cross-tab');return false}
+  var selected=_preparedJournalGeneration();if(!selected){_restoreLastKnownGoodState(recovery,true);_setCloudIssue({code:'data-validation',safeIssue:{stage:'journal',domain:null,field:'state',reason:'Stored data does not match the supported shape.'}},'cross-tab');return false}
+  var before=_clone(STATE);_applyJournalGeneration(selected.record);STATE=selected.prepared.state;_committedGeneration=_clone(selected.record);_committedGenerationSlot=selected.slot;try{if(localStorage.getItem(LIFEHUB_JOURNAL_HEAD_KEY)!==String(selected.slot))localStorage.setItem(LIFEHUB_JOURNAL_HEAD_KEY,String(selected.slot))}catch(e){console.warn('Journal head could not be repaired.')}var changed=_changedDomains(before,STATE,false);_clearCloudIssue('cross-tab');_updateSyncPresentation();_rerenderCurrentPage();if(changed.length)emitLifeHubChange({action:'cross-tab',domains:changed,source:'local',rendered:true});if(_syncReady)_scheduleCloudFlush();return true;
+}
+function _safeValidationLocation(errorText,stage){
+  var text=String(errorText||''),split=text.indexOf(':'),rawPath=(split===-1?'state':text.slice(0,split)).trim();
+  var path=rawPath.replace(/\[\d+\]/g,'[]').replace(/[^A-Za-z0-9_$.[\]-]/g,'').slice(0,160),parts=path.split('.');
+  var domainName=parts[0]==='state'&&parts[1]?parts[1].replace(/\[\]$/,''):null,domain=_knownDataDomain(domainName)?domainName:null;
+  if(!domain)return {stage:String(stage||'validation').replace(/[^a-z0-9-]/gi,'').slice(0,40)||'validation',domain:null,field:'state',reason:'Stored data does not match the supported shape.'};
+  var directMaps={dailyCheckIns:true,trainingSessions:true,weeklyCheckIns:true,paydayCheckIns:true,journal:true,mood:true,dailyHighlights:true,weeklyPlans:true,weeklyIntentions:true,water:true,challenges:true,roadmapChecklist:true,dailyPriorities:true};
+  if(directMaps[domain]&&parts.length>2)parts[2]='{key}';
+  if((domain==='reading'||domain==='study')&&parts[2]==='sessions'&&parts.length>3)parts[3]='{key}';
+  if(domain==='reviews'&&(parts[2]==='monthly'||parts[2]==='quarterly'||parts[2]==='legacyMonthly')&&parts.length>3)parts[3]='{key}';
+  if(domain==='habits'&&(parts[2]==='logs'||parts[2]==='logProvenance')&&parts.length>3){parts[3]='{key}';if(parts[4]==='sources'&&parts.length>5)parts[5]='{key}'}
+  var known={id:true,name:true,title:true,date:true,status:true,type:true,version:true,amount:true,amountPence:true,balance:true,balancePence:true,startingBalance:true,startingBalancePence:true,monthlyTarget:true,monthlyTargetPence:true,target:true,targetPence:true,current:true,currentPence:true,monthlyContribution:true,monthlyContributionPence:true,debtId:true,goalId:true,resultingBalancePence:true,resultingCurrentPence:true,createdAt:true,note:true,freq:true,badge:true,anchor:true,icon:true,lifecycle:true,inactivePeriods:true,kind:true,from:true,to:true,startDate:true,endDate:true,provenanceVersion:true,integrationKeys:true,logs:true,logProvenance:true,manual:true,sources:true,managedBy:true,managedHabitKey:true,managedHabitVersion:true,steps:true,hipPain:true,sleepHours:true,proteinG:true,calories:true,alcoholState:true,balancedPortionsConfirmed:true,manualConfirmations:true,sessionChoice:true,sessions:true,activeSessionId:true,elapsedSec:true,minutes:true,monthly:true,quarterly:true,legacyMonthly:true,month:true,worked:true,blocked:true,change:true,matters:true,commitment:true,schedule:true,time:true,days:true,enabled:true,weekday:true,planId:true,planVersion:true,planContentRevision:true,occurrenceId:true,code:true,originalCode:true,label:true,qualifies:true,durationSec:true,startedAt:true,completedAt:true,manualCompletion:true,exercises:true,exerciseId:true,sets:true,effort:true,pain:true,done:true,rung:true,nextRung:true,loggingVersion:true,definitionVersion:true,continuation:true,waterTargetMl:true,waterGlassMl:true,ruleIds:true,habitIds:true,settings:true,observedStarts:true,estimates:true,glassMl:true,quarter:true,annualGoalId:true,outcome:true,success:true,primary:true,year:true,link:true,why:true,checkIn:true,measurableTarget:true,carriedFromId:true,course:true,practiceScores:true,stays:true,sundayPlans:true,acks:true,badge:true,push:true};
+  for(var i=2;i<parts.length;i++){var token=parts[i],base=token.replace(/\[\]$/,'');if(token!=='{key}'&&!known[base])parts[i]='{key}'}
+  return {stage:String(stage||'validation').replace(/[^a-z0-9-]/gi,'').slice(0,40)||'validation',domain:domain,field:parts.join('.'),reason:'Stored data does not match the supported shape.'};
+}
+function _candidateFailure(code,errors,stage){var list=Array.isArray(errors)&&errors.length?errors:['state: stored data does not match the supported shape'];return {ok:false,code:code,errors:list,issue:_safeValidationLocation(list[0],stage)} }
+function _validateLegacyMoneyCompatibility(state){
+  var errors=[];function add(path,message){if(errors.length<12)errors.push(path+': '+message)}
+  function pair(row,legacy,pence,path,required){var hasLegacy=Object.prototype.hasOwnProperty.call(row,legacy),hasPence=Object.prototype.hasOwnProperty.call(row,pence);if(!hasLegacy&&!hasPence){if(required)add(path+'.'+legacy,'is required');return}if(hasPence&&!hasLegacy){add(path+'.'+legacy,'cannot be missing when canonical pence is present');return}if(hasPence){var expected=typeof row[legacy]==='number'&&Number.isFinite(row[legacy])?Math.round(row[legacy]*100):null;if(!Number.isInteger(row[pence])||expected===null||row[pence]!==expected)add(path+'.'+pence,'must exactly match canonical pence')}}
+  (Array.isArray(state.debts)?state.debts:[]).forEach(function(row,index){if(!_isPlainRecord(row))return;var path='state.debts['+index+']';pair(row,'balance','balancePence',path,true);pair(row,'startingBalance','startingBalancePence',path,false);pair(row,'monthlyTarget','monthlyTargetPence',path,false)});
+  (Array.isArray(state.savingsGoals)?state.savingsGoals:[]).forEach(function(row,index){if(!_isPlainRecord(row))return;var path='state.savingsGoals['+index+']';pair(row,'target','targetPence',path,true);pair(row,'current','currentPence',path,true);pair(row,'monthlyContribution','monthlyContributionPence',path,false)});
+  [['debtPayments','amount','amountPence'],['debtCharges','amount','amountPence'],['savingsDeposits','amount','amountPence'],['savingsWithdrawals','amount','amountPence']].forEach(function(rule){(Array.isArray(state[rule[0]])?state[rule[0]]:[]).forEach(function(row,index){if(_isPlainRecord(row))pair(row,rule[1],rule[2],'state.'+rule[0]+'['+index+']',true)})});
+  return errors;
+}
+function _recognizedHistoricalProfile(state){
+  if(!_isPlainRecord(state)||state.__lifeHubV76===true)return null;
+  if(state.__lifeHubV75===true)return 'v75';
+  if(state.__dailyBasicsV1===false)return 'v74';
+  var legacyGoals=Array.isArray(state.goals)&&state.goals.every(function(goal){return _isPlainRecord(goal)&&goal.version===undefined&&typeof goal.name==='string'});
+  var legacyMoney=Array.isArray(state.debts)&&state.debts.every(function(row){return _isPlainRecord(row)&&typeof row.balance==='number'&&row.balancePence===undefined})&&Array.isArray(state.savingsGoals)&&state.savingsGoals.every(function(row){return _isPlainRecord(row)&&typeof row.target==='number'&&row.targetPence===undefined});
+  if(legacyGoals&&legacyMoney&&_isPlainRecord(state.reviews)&&_isPlainRecord(state.companion)&&_isPlainRecord(state.metrics)&&Array.isArray(state.reminders))return 'v69';
+  return null;
+}
+function prepareLifeHubCandidate(raw,options){
+  options=options||{};
+  if(typeof raw==='string'){if(_byteLength(raw)>LIFEHUB_MAX_IMPORT_BYTES)return _candidateFailure('size-validation',['state: import exceeds 5 MB'],'envelope');try{raw=JSON.parse(raw)}catch(e){return _candidateFailure('parse-validation',['state: must contain valid JSON'],'parse')}}
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))return _candidateFailure('invalid-state',['state: must be an object'],'shape');
+  var envelope=validateLifeHubState(raw,{importMode:!!options.importMode,requireCore:false,envelopeOnly:true});if(!envelope.ok)return _candidateFailure('envelope-validation',envelope.errors,'envelope');
+  var candidate;try{candidate=_clone(raw)}catch(e){return _candidateFailure('parse-validation',['state: could not be cloned safely'],'parse')}
+  var original=_clone(candidate),isCurrent=candidate.__lifeHubV76===true;
+  if(isCurrent){
+    var strictSource=validateLifeHubState(candidate,{importMode:!!options.importMode,migrationInput:false,requireCore:true,strictCurrent:true});
+    if(!strictSource.ok)return _candidateFailure('current-validation',strictSource.errors,'current-validation');
+    return {ok:true,state:candidate,repairs:{},repairedDomains:[]};
+  }
+  var historicalProfile=_recognizedHistoricalProfile(candidate);if(!historicalProfile)return _candidateFailure('history-validation',['state: does not match a recognized historical Life Hub shape'],'compatibility');
+  Object.keys(DEFAULT_STATE||{}).forEach(function(domain){if(domain.indexOf('__')!==0&&candidate[domain]===undefined)candidate[domain]=_clone(DEFAULT_STATE[domain])});
+  if(candidate.debtCharges===undefined)candidate.debtCharges=[];
+  if(candidate.savingsWithdrawals===undefined)candidate.savingsWithdrawals=[];
+  var financeErrors=_validateLegacyMoneyCompatibility(candidate);if(financeErrors.length)return _candidateFailure('compatibility-validation',financeErrors,'compatibility');
+  var migrationInput=_clone(candidate);migrationInput.__dailyBasicsV1=false;migrationInput.__lifeHubV76=false;
+  var legacy=validateLifeHubState(migrationInput,{importMode:!!options.importMode,migrationInput:true,requireCore:true,skipV75Validation:true});if(!legacy.ok)return _candidateFailure('legacy-validation',legacy.errors,'compatibility');
+  normalizeLifeHubHabits(candidate);
+  var reconciled=typeof reconcileDailyBasicsState==='function'?reconcileDailyBasicsState(candidate):{ok:false,code:'migration-unavailable',message:'state: Daily Basics migration is unavailable'};
+  if(!reconciled.ok)return _candidateFailure(reconciled.code||'migration-validation',[reconciled.message||'state: migration could not complete'],'migration');
+  if(typeof migrateLifeHubV75==='function')migrateLifeHubV75(candidate);
+  if(typeof migrateLifeHubV76==='function')migrateLifeHubV76(candidate);
+  var current=validateLifeHubState(candidate,{importMode:!!options.importMode,migrationInput:false,requireCore:true,strictCurrent:true});if(!current.ok)return _candidateFailure('current-validation',current.errors,'current-validation');
+  var repairs={};_changedDomains(original,candidate,false).forEach(function(domain){repairs[domain]={before:Object.prototype.hasOwnProperty.call(original,domain)?_clone(original[domain]):undefined,after:Object.prototype.hasOwnProperty.call(candidate,domain)?_clone(candidate[domain]):undefined}});
+  return {ok:true,state:candidate,repairs:repairs,repairedDomains:Object.keys(repairs)};
+}
+function prepareDailyBasicsCandidate(raw,options){return prepareLifeHubCandidate(raw,options)}
+function _prepareOrError(raw,options){var prepared=prepareLifeHubCandidate(raw,options);if(!prepared.ok){var error=new Error('Life Hub candidate preparation failed');error.code='data-validation';error.safeIssue=prepared.issue;error.validationCode=prepared.code;throw error}return prepared}
 
 function _parseLegacyState(root){
   if(!root||!root.state)return null;
-  try{var parsed=typeof root.state==='string'?JSON.parse(root.state):root.state;return parsed&&typeof parsed==='object'&&!Array.isArray(parsed)?parsed:null}catch(e){console.warn('Legacy cloud state could not be parsed:',e);return null}
+  try{var parsed=typeof root.state==='string'?JSON.parse(root.state):root.state;return parsed&&typeof parsed==='object'&&!Array.isArray(parsed)?parsed:null}catch(e){console.warn('Legacy cloud state could not be parsed.');return null}
 }
 function _applyDomain(target,domain,record){if(record.deleted)delete target[domain];else target[domain]=_clone(record.data)}
 function loadFromCloud(onDone){
   var called=false;function done(){if(called)return;called=true;if(onDone)onDone()}
-  var originalLocal=_clone(STATE),localPrepared;try{localPrepared=_prepareOrError(originalLocal,{importMode:false})}catch(error){console.warn('Local state failed preparation:',error);_showTrustNotice('Local data could not be prepared. Existing data was left unchanged.');_setCloudIssue(error,'bootstrap');_localSnapshots=_clone(STATE);done();return}var localCandidate=localPrepared.state;
+  _selectPreparedJournalGeneration();
+  var originalLocal=_clone(STATE),localPrepared;try{localPrepared=_prepareOrError(originalLocal,{importMode:false})}catch(error){console.warn(_safeSyncLog(error,'bootstrap'));_showTrustNotice('Local data could not be prepared. Existing data was left unchanged.');_setCloudIssue(error,'bootstrap');done();return}var localCandidate=localPrepared.state;
   if(!_firebaseReady||!syncDoc){_setCloudIssue({code:'firebase-unavailable'},'bootstrap');STATE=localCandidate;_localSnapshots=_clone(originalLocal);done();return}
   _ensureSignedIn(function(user){
     if(!user){_setCloudIssue({code:'unauthenticated'},'auth');STATE=localCandidate;_localSnapshots=_clone(originalLocal);done();return}
     var transaction=_captureSyncTransactionState();
-    var rootPromise=syncDoc.get().catch(function(e){console.warn('Non-critical legacy state load failed:',e);return null}),domainsPromise=syncDoc.collection('domains').get();
+    var rootPromise=syncDoc.get().catch(function(e){console.warn('Legacy state load failed: '+_safeCloudCode(e));return null}),domainsPromise=syncDoc.collection('domains').get();
     Promise.all([rootPromise,domainsPromise]).then(function(results){
       var rootSnap=results[0],query=results[1],root=rootSnap&&rootSnap.exists?rootSnap.data():null,legacy=_parseLegacyState(root),lastUpdated=root?_timestampText(root.updatedAt):null;
-      var cloudBase=_clone(legacy||localCandidate),revisions={},exists={};query.forEach(function(doc){var record=doc.data()||{};if(!_validDomainName(doc.id))return;exists[doc.id]=true;revisions[doc.id]=Number(record.revision||0);_applyDomain(cloudBase,doc.id,record)});
-      var effective=_clone(cloudBase);Object.keys(_pendingDomains).forEach(function(domain){_applyDomain(effective,domain,_pendingDomains[domain])});Object.keys(_syncConflicts).forEach(function(domain){var conflict=_syncConflicts[domain];_applyDomain(effective,domain,{data:conflict.localData,deleted:conflict.localDeleted})});
+      var cloudBase=_clone(legacy||{}),effective=_clone(legacy||localCandidate),revisions={},exists={};query.forEach(function(doc){var record=doc.data()||{};if(!_validDomainName(doc.id))return;exists[doc.id]=true;revisions[doc.id]=Number(record.revision||0);_applyDomain(cloudBase,doc.id,record);_applyDomain(effective,doc.id,record)});
+      Object.keys(_pendingDomains).forEach(function(domain){_applyDomain(effective,domain,_pendingDomains[domain])});Object.keys(_syncConflicts).forEach(function(domain){var conflict=_syncConflicts[domain];_applyDomain(effective,domain,{data:conflict.localData,deleted:conflict.localDeleted})});
       var prepared=_prepareOrError(effective,{importMode:false});Object.keys(prepared.repairs).forEach(function(domain){if(_syncConflicts[domain]){var conflictError=new Error('A Daily Basics repair crossed an unresolved conflict');conflictError.code='data-validation';throw conflictError}});
       STATE=prepared.state;_cloudData=_clone(cloudBase);_domainRevisions=revisions;_domainExists=exists;_domainSnapshotLoaded=true;_bootstrapCloudReadFailed=false;_lastCloudUpdatedAt=lastUpdated;
       Object.keys(prepared.repairs).forEach(function(domain){var has=Object.prototype.hasOwnProperty.call(STATE,domain);_queueDomain(domain,STATE[domain],!has,false)});
-      if(!_persistLocalState()||!_persistQueue())throw new Error('Prepared startup data could not be stored');_localSnapshots=_clone(STATE);_clearCloudIssue('bootstrap');_updateSyncPresentation();done();
-    }).catch(function(e){console.warn('Cloud bootstrap failed:',e);_restoreSyncTransactionState(transaction);_bootstrapCloudReadFailed=true;_setCloudIssue(e,'bootstrap');STATE=localCandidate;_localSnapshots=_clone(originalLocal);done()});
+      _localSnapshots=_clone(STATE);_commitSyncRecordsOrRestore(transaction);_clearCloudIssue('bootstrap');_updateSyncPresentation();done();
+    }).catch(function(e){console.warn(_safeSyncLog(e,'bootstrap'));_restoreSyncTransactionState(transaction);_bootstrapCloudReadFailed=true;_setCloudIssue(e,'bootstrap');done()});
   });
 }
 function finishDataBootstrap(){
-  Object.keys(DEFAULT_STATE||{}).forEach(function(domain){if(STATE[domain]===undefined)STATE[domain]=_clone(DEFAULT_STATE[domain])});
-  _changedDomains(_localSnapshots,STATE,false).forEach(function(domain){_bootstrapDirtyDomains[domain]=true});
-  var check=validateLifeHubState(STATE,{importMode:false,requireCore:true});if(!check.ok){setSyncStatus('storage');_showTrustNotice('Startup data check failed: '+check.errors[0]);return false}
-  _persistLocalState();_syncReady=true;
+  var transaction=_captureSyncTransactionState(),prepared;
+  try{prepared=_prepareOrError(STATE,{importMode:false})}catch(error){_setCloudIssue(error,'bootstrap');setSyncStatus('data');_showTrustNotice('Startup data could not be prepared. Existing data was left unchanged.','Details',openSyncDetails);return false}
+  STATE=prepared.state;_changedDomains(_localSnapshots,STATE,false).forEach(function(domain){_bootstrapDirtyDomains[domain]=true});
+  _syncReady=true;
   if(_firebaseReady&&syncDoc&&_authUser&&_domainSnapshotLoaded){
     var seen={};_domainKeys(_cloudData).concat(_domainKeys(STATE)).forEach(function(domain){if(seen[domain]||_syncConflicts[domain])return;seen[domain]=true;var has=Object.prototype.hasOwnProperty.call(STATE,domain);if(!_domainExists[domain]||!has||!_same(_cloudData[domain],STATE[domain]))_queueDomain(domain,STATE[domain],!has,false)});
-    _persistQueue();
   }else if(_firebaseReady&&syncDoc&&_authUser&&!_bootstrapCloudReadFailed){
-    Object.keys(_bootstrapDirtyDomains).forEach(function(domain){var has=Object.prototype.hasOwnProperty.call(STATE,domain);_queueDomain(domain,STATE[domain],!has,false)});_persistQueue();
+    Object.keys(_bootstrapDirtyDomains).forEach(function(domain){var has=Object.prototype.hasOwnProperty.call(STATE,domain);_queueDomain(domain,STATE[domain],!has,false)});
   }
-  _bootstrapDirtyDomains={};
-  _localSnapshots=_clone(STATE);_updateSyncPresentation();_scheduleCloudFlush();document.dispatchEvent(new CustomEvent('lifehub:ready'));return true;
+  _bootstrapDirtyDomains={};_localSnapshots=_clone(STATE);
+  try{_commitSyncRecordsOrRestore(transaction)}catch(error){setSyncStatus('storage');return false}
+  _updateSyncPresentation();_scheduleCloudFlush();document.dispatchEvent(new CustomEvent('lifehub:ready'));return true;
+}
+function applyLifeHubStorageCandidate(incoming){
+  var recovery=_captureLastKnownGoodState(),prepared;
+  try{prepared=_prepareOrError(incoming,{importMode:false})}catch(error){_restoreLastKnownGoodState(recovery,true);_setCloudIssue(error,'cross-tab');return false}
+  var changed=_changedDomains(STATE,prepared.state,false);STATE=prepared.state;
+  if(_syncReady)changed.forEach(function(domain){var has=Object.prototype.hasOwnProperty.call(STATE,domain);_queueDomain(domain,STATE[domain],!has,false)});
+  _localSnapshots=_clone(STATE);try{_commitSyncRecordsOrRestore(recovery.memory)}catch(error){return false}
+  _clearCloudIssue('cross-tab');_updateSyncPresentation();_rerenderCurrentPage();if(_syncReady)_scheduleCloudFlush();return true;
 }
 
 function _rerenderCurrentPage(){
-  try{var active=document.querySelector('.page.active');var page=active?active.id.replace(/^page-/,''):'planner';if(typeof renderPage==='function')renderPage(page);else if(typeof renderPlanner==='function')renderPlanner();if(typeof updateAppBadge==='function')updateAppBadge()}catch(e){console.warn('Re-render failed:',e)}
+  try{var active=document.querySelector('.page.active');var page=active?active.id.replace(/^page-/,''):'planner';if(typeof renderPage==='function')renderPage(page);else if(typeof renderPlanner==='function')renderPlanner();if(typeof updateAppBadge==='function')updateAppBadge()}catch(e){console.warn('Current page could not be rendered.')}
 }
 function _refreshFromCloud(recoveryOperation){
   var operation=recoveryOperation||'read';
@@ -862,20 +1016,17 @@ function _refreshFromCloud(recoveryOperation){
       var remoteInfo={data:record.data,deleted:!!record.deleted,revision:revision,updatedAt:_timestampText(record.updatedAt)};
       var pending=_pendingDomains[domain];
       if(pending){
-        var merge=null;
-        if(domain==='habits')merge=_mergeHabitDomainChange(pending,remoteInfo);
-        else if(domain==='reading')merge=_mergeReadingDomainChange(pending,remoteInfo);
-        else if(LIFEHUB_KEYED_MERGE_DOMAINS[domain])merge=_mergeKeyedDomainChange(pending,remoteInfo);
+        var merge=_mergeDomainChange(domain,pending,remoteInfo);
         if(merge){
           if(merge.clean){
             pending.data=merge.deleted?null:_clone(merge.merged);pending.deleted=merge.deleted===true;
             pending.baseRevision=revision;pending.baseKnown=true;pending.baseData=record.deleted?null:_clone(record.data);pending.baseDeleted=!!record.deleted;pending.queuedAt=new Date().toISOString();
             _applyDomain(candidate,domain,{data:pending.data,deleted:pending.deleted});changed=true;changedDomains.push(domain);
           }else{
-            _recordConflict(domain,pending,remoteInfo,merge);
+            _recordConflict(domain,pending,remoteInfo,merge,true);
             var conflict=_syncConflicts[domain];if(conflict){_applyDomain(candidate,domain,{data:conflict.localData,deleted:conflict.localDeleted});changed=true;changedDomains.push(domain)}
           }
-        }else _recordConflict(domain,pending,remoteInfo);
+        }else _recordConflict(domain,pending,remoteInfo,null,true);
         _domainRevisions[domain]=revision;_domainExists[domain]=true;_applyDomain(_cloudData,domain,record);return;
       }
       if(_syncConflicts[domain])return;
@@ -884,12 +1035,14 @@ function _refreshFromCloud(recoveryOperation){
     _domainSnapshotLoaded=true;
     if(changed){
       var prepared=_prepareOrError(candidate,{importMode:false});STATE=prepared.state;Object.keys(prepared.repairs).forEach(function(domain){if(_syncConflicts[domain]){var conflictError=new Error('A Daily Basics repair crossed an unresolved conflict');conflictError.code='data-validation';throw conflictError}var has=Object.prototype.hasOwnProperty.call(STATE,domain);_queueDomain(domain,STATE[domain],!has,false);if(changedDomains.indexOf(domain)===-1)changedDomains.push(domain)});
-      _domainKeys(STATE).forEach(function(domain){if(!_domainExists[domain]&&!_pendingDomains[domain]&&!_syncConflicts[domain])_queueDomain(domain,STATE[domain],false,false)});if(!_persistQueue())throw new Error('Synced queue could not be stored');if(!_persistLocalState())throw new Error('Synced data could not be stored');_localSnapshots=_clone(STATE);_rerenderCurrentPage();emitLifeHubChange({action:'remote-apply',domains:changedDomains,source:'sync'});
+      _domainKeys(STATE).forEach(function(domain){if(!_domainExists[domain]&&!_pendingDomains[domain]&&!_syncConflicts[domain])_queueDomain(domain,STATE[domain],false,false)});_localSnapshots=_clone(STATE);
     }
-    _persistRevisionMetadata();_clearCloudIssue(operation);_updateSyncPresentation();_scheduleCloudFlush();return true;
+    _commitSyncRecordsOrRestore(refreshRollback);
+    if(changed){_rerenderCurrentPage();emitLifeHubChange({action:'remote-apply',domains:changedDomains,source:'sync'})}
+    _clearCloudIssue(operation);_updateSyncPresentation();_scheduleCloudFlush();return true;
   }).catch(function(e){
     if(refreshRollback)_restoreSyncTransactionState(refreshRollback);
-    console.warn('Cloud refresh failed:',e);_setCloudIssue(e,operation);return false;
+    console.warn(_safeSyncLog(e,operation));_setCloudIssue(e,operation);return false;
   });
 }
 document.addEventListener('visibilitychange',function(){if(!document.hidden)_refreshFromCloud()});
@@ -912,7 +1065,7 @@ function openSyncDetails(){
   var title=document.createElement('h2');title.textContent='Cloud sync details';content.appendChild(title);
   var sub=document.createElement('div');sub.className='modal-sub';sub.textContent=issue.guidance;content.appendChild(sub);
   var details=document.createElement('dl');details.className='sync-detail-list';
-  [['Category',issue.category],['Code',issue.code],['Operation',issue.operation],['Area',issue.domain||'Not specified'],['Queued areas',String(Object.keys(_pendingDomains).length)],['Recorded',new Date(issue.occurredAt).toLocaleString()]].forEach(function(pair){var dt=document.createElement('dt');dt.textContent=pair[0];var dd=document.createElement('dd');dd.textContent=pair[1];details.appendChild(dt);details.appendChild(dd)});content.appendChild(details);
+  var pairs=[['Category',issue.category],['Code',issue.code],['Operation',issue.operation],['Area',issue.domain||'Root metadata']];if(issue.stage)pairs.push(['Stage',issue.stage]);if(issue.field)pairs.push(['Field',issue.field]);if(issue.reason)pairs.push(['Reason',issue.reason]);pairs.push(['Queued areas',String(Object.keys(_pendingDomains).length)],['Recorded',new Date(issue.occurredAt).toLocaleString()]);pairs.forEach(function(pair){var dt=document.createElement('dt');dt.textContent=pair[0];var dd=document.createElement('dd');dd.textContent=pair[1];details.appendChild(dt);details.appendChild(dd)});content.appendChild(details);
   var note=document.createElement('p');note.className='sync-detail-note';note.textContent='Local data and queued changes have not been deleted.';content.appendChild(note);
   var actions=document.createElement('div');actions.className='modal-btns';
   if(issue.category==='auth'){var signIn=document.createElement('button');signIn.type='button';signIn.className='btn btn-accent';signIn.textContent='Sign in';signIn.onclick=function(){closeModal();_showSignIn()};actions.appendChild(signIn)}
@@ -958,10 +1111,8 @@ function resolveSyncConflict(domain,choice){
   else _pendingDomains[domain]={domain:domain,data:chosenDeleted?null:_clone(chosenData),deleted:!!chosenDeleted,baseRevision:item.cloudRevision,baseKnown:true,baseData:remoteDeleted?null:_clone(remoteData),baseDeleted:!!remoteDeleted,queuedAt:new Date().toISOString(),clientId:_clientId};
   Object.keys(prepared.repairs||{}).forEach(function(repairDomain){var has=Object.prototype.hasOwnProperty.call(STATE,repairDomain);_queueDomain(repairDomain,STATE[repairDomain],!has,false)});
   delete _syncConflicts[domain];
-  if(!_persistLocalState()||!_persistQueue()||!_persistConflicts()||!_persistRevisionMetadata()){
-    _restoreSyncTransactionState(transaction);_updateSyncPresentation();return;
-  }
-  _localSnapshots=_clone(STATE);_updateSyncPresentation();_rerenderCurrentPage();
+  try{_localSnapshots=_clone(STATE);_commitSyncRecordsOrRestore(transaction)}catch(error){_updateSyncPresentation();return}
+  _updateSyncPresentation();_rerenderCurrentPage();
   emitLifeHubChange({action:'conflict-resolved',domains:[domain].concat(Object.keys(prepared.repairs||{})),source:'local',choice:choice,rendered:true});openSyncReview();if(Object.keys(_pendingDomains).length)_flushPendingWrites();
 }
 
@@ -977,7 +1128,7 @@ function importLifeHubBackup(){
     var parsed=JSON.parse(event.target.result);var version=Number(parsed.version||1);if(!Number.isInteger(version)||version<1)throw new Error('Invalid backup version.');if(version>2)throw new Error('This backup was created by a newer Life Hub version.');if(!parsed.state)throw new Error('Invalid Life Hub backup.');
     var imported=_clone(parsed.state),prepared=_prepareOrError(imported,{importMode:true});imported=prepared.state;
     var changed=_changedDomains(STATE,imported,false);var summary='This backup will replace '+changed.length+' data area'+(changed.length===1?'':'s')+'. A copy of your current data will download first. Continue?';if(!confirm(summary))return;
-    downloadLifeHubBackup('life-hub-pre-import');captureUndoSnapshot('Imported backup');STATE=imported;if(!saveState({forceAll:true,undoLabel:'Imported backup'}))throw new Error('The imported data could not be saved.');
+    downloadLifeHubBackup('life-hub-pre-import');var transaction=_captureSyncTransactionState();captureUndoSnapshot('Imported backup');STATE=imported;if(!saveState({forceAll:true,undoLabel:'Imported backup'})){_restoreSyncTransactionState(transaction);throw new Error('import-storage')}
     if(typeof closeModal==='function')closeModal();_rerenderCurrentPage();if(typeof showCelebrationToast==='function')showCelebrationToast('Backup imported and queued for sync','📤');
-  }catch(e){alert('Import failed: '+e.message)}};reader.onerror=function(){alert('Import failed: the file could not be read.')};reader.readAsText(file);
+  }catch(e){if(e&&e.safeIssue)_setCloudIssue(e,'import');alert('Import failed. Existing data was left unchanged.')}};reader.onerror=function(){alert('Import failed: the file could not be read.')};reader.readAsText(file);
 }

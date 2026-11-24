@@ -56,11 +56,21 @@ function reconcileDailyBasicsState(targetState){
 }
 function migrateDailyBasicsV1(){var snapshot=_dailyBasicsClone(STATE),result=reconcileDailyBasicsState(STATE);if(!result.ok){STATE=snapshot;console.error('Daily Basics migration could not resolve managed Steps ownership.');return false}if(!result.changed)return true;if(!saveStateOrRollback(snapshot,{suppressUndo:true})){STATE=snapshot;return false}return true}
 
+function waterMlForDate(value,targetState){
+  var state=targetState||STATE,key=String(value||''),glassMl=Number(state.waterSettings&&state.waterSettings.glassMl||250),units=Number((state.water||{})[key]||0);if(!_dailyBasicsValidDate(key)||!Number.isFinite(glassMl)||glassMl<=0||!Number.isFinite(units)||units<0)return 0;return Math.round(units*glassMl);
+}
+function setDailyWaterMlCandidate(targetState,value,ml){
+  var key=String(value||''),glassMl=Number(targetState&&targetState.waterSettings&&targetState.waterSettings.glassMl||250);if(!targetState||!_dailyBasicsValidDate(key)||key>localDateKey(new Date())||!Number.isFinite(glassMl)||glassMl<=0)return false;if(ml!==null&&(!Number.isInteger(ml)||ml<0||ml/glassMl>100))return false;if(!targetState.water||typeof targetState.water!=='object'||Array.isArray(targetState.water))targetState.water={};if(ml===null)delete targetState.water[key];else targetState.water[key]=ml/glassMl;return true;
+}
+function setDailyWaterMl(value,ml){
+  var key=String(value||''),snapshot=_dailyBasicsClone(STATE);if(!setDailyWaterMlCandidate(STATE,key,ml))return false;if(!saveStateOrRollback(snapshot))return false;if(typeof emitLifeHubChange==='function')emitLifeHubChange({action:ml===null?'water-clear':'water-total',dateKeys:[key],domains:['water'],source:'daily-basics'});return true;
+}
+
 function dailyBasicsStatus(dateKey){
   var key=dateKey||localDateKey(new Date());if(!_dailyBasicsValidDate(key))return null;if(key<DAILY_BASICS_EFFECTIVE_DATE)return {date:key,applicable:false,rows:[]};
   var check=(STATE.dailyCheckIns||{})[key]||{},managed=resolveManagedStepsHabit(STATE,{create:false}),habit=managed.ok&&managed.habit,manual=!!(habit&&habit.logProvenance&&habit.logProvenance[key]&&habit.logProvenance[key].manual===true),steps=Number.isInteger(check.steps)?check.steps:0;
-  var occurrence=typeof currentWorkoutOccurrence==='function'?currentWorkoutOccurrence(key):null,session=occurrence&&STATE.trainingSessions&&STATE.trainingSessions[occurrence.id],workoutDone=!!(session&&typeof workoutSessionMatchesOccurrence==='function'&&workoutSessionMatchesOccurrence(session)&&session.status==='completed'&&session.manualCompletion===true&&session.qualifies===true&&session.code!=='REST-SAFETY');
-  var glasses=Number((STATE.water||{})[key]||0),glassMl=Number(STATE.waterSettings&&STATE.waterSettings.glassMl||250),waterMl=glasses*glassMl;
+  var occurrence=typeof currentWorkoutOccurrence==='function'?currentWorkoutOccurrence(key):null,legacySession=occurrence&&STATE.trainingSessions&&STATE.trainingSessions[occurrence.id],legacyDone=!!(legacySession&&typeof workoutSessionMatchesOccurrence==='function'&&workoutSessionMatchesOccurrence(legacySession)&&legacySession.status==='completed'&&legacySession.manualCompletion===true&&legacySession.qualifies===true&&legacySession.code!=='REST-SAFETY'),fixedCompletion=typeof plannedWorkoutCompletion==='function'&&key>='2026-11-23'?plannedWorkoutCompletion(key):null,workoutDone=fixedCompletion?fixedCompletion.complete:legacyDone;
+  var waterMl=waterMlForDate(key);
   return {date:key,applicable:true,rows:[
     {id:'steps',label:'Steps',done:steps>=DAILY_STEPS_TARGET,status:steps>=DAILY_STEPS_TARGET?'Complete':steps.toLocaleString()+' of 8,000',target:DAILY_STEPS_TARGET,value:steps,action:'steps'},
     {id:'workout',label:'Planned workout',done:workoutDone,status:workoutDone?'Complete':occurrence?occurrence.label:'Not available',target:occurrence&&occurrence.label||'',action:'workout'},

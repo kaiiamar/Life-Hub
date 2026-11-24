@@ -389,7 +389,19 @@
     locationAnchor:{stayStart:'2026-11-15',location:'home',switchDay:0}
   };
 
+  // R3 restores a deterministic Monday–Sunday schedule. Its definitions reuse
+  // the established R1/v1.4 prescriptions so historical plans remain intact.
+  var FIXED_PLAN={
+    id:'daily-basics-recurring-2026',version:1,contentRevision:'R3',title:'Workout plan · fixed weekly schedule',
+    effectiveDate:'2026-11-23',weekStartsOn:1,scheduling:'fixed-weekday',
+    safety:RECURRING_PLAN.safety,
+    progression:RECURRING_PLAN.progression,
+    weekPattern:RECURRING_PLAN.weekPattern,
+    exercises:RECURRING_PLAN.exercises
+  };
+
   global.WINTER_ARC_TRAINING_V1=deepFreeze(PLAN);
   global.DAILY_BASICS_RECURRING_PLAN=deepFreeze(RECURRING_PLAN);
   global.DAILY_BASICS_RECURRING_PLAN_R2=deepFreeze(ROTATION_PLAN);
+  global.DAILY_BASICS_RECURRING_PLAN_R3=deepFreeze(FIXED_PLAN);
 })(typeof window!=='undefined'?window:globalThis);

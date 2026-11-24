@@ -18,15 +18,15 @@ describe('v75 date rules and action priority',function(){
     expect(window.paydayFor(2027,1)).toBe('2027-02-26');
   });
 
-  it('uses the approved Now priority without pressure actions',function(){
+  it('uses the approved Now priority and the R3 fixed plan',function(){
     const payday=installV75('2026-02-27',createHarness().state);
     expect(payday.window.lifeHubNowChoice('2026-02-27',12).kind).toBe('payday');
     const reset=installV75('2026-11-29',createHarness({today:'2026-11-29'}).state);
     reset.window.reconcileDailyBasicsState(reset.state);
-    expect(reset.window.lifeHubNowChoice('2026-11-29',12).kind).toBe('reset');
+    expect(reset.window.lifeHubNowChoice('2026-11-29',12).kind).toBe('fixed-workout');
     const sunday=installV75('2026-12-06',createHarness({today:'2026-12-06'}).state);
     sunday.window.reconcileDailyBasicsState(sunday.state);
-    expect(sunday.window.lifeHubNowChoice('2026-12-06',12).kind).toBe('weight');
+    expect(sunday.window.lifeHubNowChoice('2026-12-06',12).kind).toBe('fixed-workout');
   });
 
   it('uses the last local Sunday for Monthly Reset',function(){

@@ -7,8 +7,9 @@ var db = null, auth = null, syncDoc = null, _syncTimeout = null, _firebaseReady 
 // Revisioned domain sync, offline queuing and conflicts live in persistence.js.
 var _authUser = null, _lastCloudUpdatedAt = null, _bootCb = null, _bootDone = false;
 var _authPersistenceReady=Promise.resolve(false),_authPersistenceError=null;
+function _stateErrorCode(error){var code=error&&error.code?String(error.code):'unknown';return code.replace(/[^A-Za-z0-9_\/-]/g,'').slice(0,80)||'unknown'}
 
-function setSyncStatus(s){var el=document.getElementById('sync-status');if(!el)return;var m={saving:{text:'',color:'transparent'},retrying:{text:'Waiting to retry',color:'var(--amber)'},queued:{text:'Queued offline',color:'var(--amber)'},saved:{text:'',color:'transparent'},conflict:{text:'Review sync',color:'var(--accent)'},storage:{text:'Storage needs attention',color:'var(--amber)'},auth:{text:'Sign in required',color:'var(--amber)'},authPersistence:{text:'Session storage limited',color:'var(--amber)'},rules:{text:'Sync permission blocked',color:'var(--clay)'},data:{text:'Sync data needs attention',color:'var(--clay)'},error:{text:'Sync needs attention',color:'var(--text3)'},idle:{text:'',color:'transparent'}};var x=m[s]||m.idle;el.textContent=x.text;el.style.color=x.color;el.setAttribute('aria-live','polite')}
+function setSyncStatus(s){var el=document.getElementById('sync-status');if(!el)return;var m={saving:{text:'Syncing changes',color:'var(--amber)'},retrying:{text:'Waiting to retry',color:'var(--amber)'},queued:{text:'Queued offline',color:'var(--amber)'},saved:{text:'',color:'transparent'},conflict:{text:'Review sync',color:'var(--accent)'},storage:{text:'Storage needs attention',color:'var(--amber)'},auth:{text:'Sign in required',color:'var(--amber)'},authPersistence:{text:'Session storage limited',color:'var(--amber)'},rules:{text:'Sync permission blocked',color:'var(--clay)'},data:{text:'Sync data needs attention',color:'var(--clay)'},error:{text:'Sync needs attention',color:'var(--text3)'},idle:{text:'',color:'transparent'}};var x=m[s]||m.idle;el.textContent=x.text;el.style.color=x.color;el.setAttribute('aria-live','polite')}
 
 function configureLifeHubAuthPersistence(){
   if(!auth||typeof firebase==='undefined'||!firebase.auth){_authPersistenceReady=Promise.resolve(false);return _authPersistenceReady}
@@ -19,7 +20,7 @@ function configureLifeHubAuthPersistence(){
     return true;
   }).catch(function(error){
     _authPersistenceError=error||new Error('Auth persistence unavailable');
-    console.warn('Firebase auth persistence is unavailable:',error);
+    console.warn('Firebase auth persistence is unavailable: '+_stateErrorCode(error));
     setSyncStatus('authPersistence');
     if(typeof handleLifeHubAuthPersistenceResult==='function')handleLifeHubAuthPersistenceResult(_authPersistenceError);
     return false;
@@ -35,9 +36,32 @@ try{
   syncDoc=db.collection('users').doc('kai');
   _firebaseReady=true;
   configureLifeHubAuthPersistence();
-}catch(e){console.warn('Firebase init failed:',e);setSyncStatus('error')}
+}catch(e){console.warn('Firebase init failed: '+_stateErrorCode(e));setSyncStatus('error')}
 
-function loadState(){try{var v=localStorage.getItem(KEY);return v?JSON.parse(v):null}catch(e){return null}}
+var LIFEHUB_JOURNAL_HEAD_KEY='lifehub_journal_head_v1';
+var LIFEHUB_JOURNAL_SLOT_KEYS=['lifehub_journal_generation_0_v1','lifehub_journal_generation_1_v1'];
+var _lifeHubStartupGeneration=null;
+var _lifeHubStartupGenerationSlot=null;
+function _completeLifeHubGeneration(value){
+  if(!value||typeof value!=='object'||Array.isArray(value)||value.version!==1||!Number.isInteger(value.generation)||value.generation<1)return false;
+  if(!value.state||typeof value.state!=='object'||Array.isArray(value.state))return false;
+  if(!value.metadata||typeof value.metadata!=='object'||Array.isArray(value.metadata)||!value.metadata.domainRevisions||typeof value.metadata.domainRevisions!=='object'||Array.isArray(value.metadata.domainRevisions)||!value.metadata.domainExists||typeof value.metadata.domainExists!=='object'||Array.isArray(value.metadata.domainExists))return false;
+  if(!value.queue||typeof value.queue!=='object'||Array.isArray(value.queue)||!value.conflicts||typeof value.conflicts!=='object'||Array.isArray(value.conflicts))return false;
+  var snapshots=value.snapshots;if(!snapshots||typeof snapshots!=='object'||Array.isArray(snapshots)||!snapshots.local||typeof snapshots.local!=='object'||Array.isArray(snapshots.local)||!snapshots.cloud||typeof snapshots.cloud!=='object'||Array.isArray(snapshots.cloud))return false;
+  return true;
+}
+function _readLifeHubGenerationSlot(slot){
+  if(slot!==0&&slot!==1)return null;
+  try{var raw=localStorage.getItem(LIFEHUB_JOURNAL_SLOT_KEYS[slot]);if(!raw)return null;var value=JSON.parse(raw);return _completeLifeHubGeneration(value)?value:null}catch(e){return null}
+}
+function _lifeHubGenerationCandidates(){
+  var head=null;try{var raw=localStorage.getItem(LIFEHUB_JOURNAL_HEAD_KEY);if(raw==='0'||raw==='1')head=Number(raw)}catch(e){}
+  var order=head===null?[0,1]:[head,head===0?1:0],out=[];order.forEach(function(slot){var value=_readLifeHubGenerationSlot(slot);if(value)out.push({slot:slot,value:value})});return out;
+}
+function loadState(){
+  var generations=_lifeHubGenerationCandidates();if(generations.length){_lifeHubStartupGeneration=generations[0].value;_lifeHubStartupGenerationSlot=generations[0].slot;return JSON.parse(JSON.stringify(generations[0].value.state))}
+  try{var v=localStorage.getItem(KEY);return v?JSON.parse(v):null}catch(e){return null}
+}
 
 // Attach the signed-in Firebase identity to calls made to the private backend.
 // The backend verifies this token and binds it to LIFEHUB_FIREBASE_UID; caller-
@@ -90,7 +114,7 @@ function _ensureSignedIn(cb){
         _showSignIn();
       }
     },function(error){
-      console.warn('Firebase auth state could not be read:',error);
+      console.warn('Firebase auth state could not be read: '+_stateErrorCode(error));
       if(typeof handleLifeHubSyncAuthState==='function')handleLifeHubSyncAuthState(null,error);
       _showSignIn();
     });
@@ -127,7 +151,7 @@ function lhSignIn(){
   if(err)err.textContent='';
   var btn=document.getElementById('lh-signin-btn');if(btn){btn.disabled=true;btn.textContent='Signing in\u2026'}
   Promise.resolve(_authPersistenceReady).then(function(){return auth.signInWithEmailAndPassword(em,pw)}).catch(function(e){
-    if(err)err.textContent=(e&&e.message)?e.message:'Sign-in failed.';
+    if(err)err.textContent='Sign-in failed. Check the email and password, then try again.';
   }).then(function(){if(btn){btn.disabled=false;btn.textContent='Sign in'}});
 }
 

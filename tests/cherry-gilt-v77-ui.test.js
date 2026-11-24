@@ -36,7 +36,8 @@ describe('Cherry Gilt v77 composition',function(){
     expect(host.querySelector('.cg-statement-card')).not.toBeNull();
     expect(host.querySelector('.cg-basics-ledger')).not.toBeNull();
     expect(host.querySelectorAll('.cg-basic-sticker')).toHaveLength(3);
-    expect(host.querySelectorAll('.cg-water-chip')).toHaveLength(4);
+    expect(host.querySelector('.v78-water-cup[role="progressbar"]')).not.toBeNull();
+    expect(host.querySelectorAll('.v78-water-actions button')).toHaveLength(3);
     expect(host.querySelector('.cg-basic-steps progress[max="8000"]')).not.toBeNull();
     expect(host.querySelector('.cg-exact-value').textContent).toContain('/ 8,000');
     expect(host.querySelectorAll('[data-v77-workout-date]')).toHaveLength(1);

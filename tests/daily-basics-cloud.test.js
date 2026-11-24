@@ -25,6 +25,11 @@ describe('Daily Basics cloud candidate transactions',function(){
     expect(window.finishDataBootstrap()).toBe(true);expect(window.eval('_clone(_pendingDomains)')).toEqual({});
   });
 
+  it('keeps local-only bootstrap domains unknown while accepting split remote bases',async function(){
+    const {window}=cloudHarness(),localGratitude=clone(window,window.STATE.gratitude);installCloud(window,[{id:'goals',value:{data:[],deleted:false,revision:4}}]);
+    await new Promise(function(resolve){window.loadFromCloud(resolve)});expect(window.STATE.gratitude).toEqual(localGratitude);expect(window.eval('Object.prototype.hasOwnProperty.call(_cloudData,"gratitude")')).toBe(false);expect(window.eval('_domainRevisions.goals')).toBe(4);expect(window.finishDataBootstrap()).toBe(true);expect(window.eval('_clone(_pendingDomains.gratitude)')).toMatchObject({baseKnown:false,baseDeleted:true,baseRevision:0});
+  });
+
   it('rolls back refresh metadata, snapshots, queue, and local persistence on rejection',async function(){
     const {window}=cloudHarness(),prepared=window.prepareDailyBasicsCandidate(window.STATE,{importMode:false});window.STATE=prepared.state;window.eval('_syncReady=true;_domainSnapshotLoaded=true;_domainRevisions={gratitude:3};_domainExists={gratitude:true};_cloudData={gratitude:_clone(STATE.gratitude)};_pendingDomains={};_syncConflicts={};_localSnapshots=_clone(STATE);_persistLocalState()');const beforeState=clone(window,window.STATE),before=bookkeeping(window),beforeRaw=window.localStorage.getItem('yp26_v3');
     installCloud(window,[{id:'gratitude',value:{data:{malformed:true},deleted:false,revision:4}}]);
