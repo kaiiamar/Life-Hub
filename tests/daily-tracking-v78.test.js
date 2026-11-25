@@ -16,17 +16,17 @@ function completedR2ForDate(window,date){
 }
 
 describe('R3 date-level planned workout completion',function(){
-  it('persists, retracts, reloads and emits only dailyCheckIns evidence',function(){
-    const h=createHarness({today:'2026-11-24'}),before=JSON.stringify(h.window.STATE.habits);
+  it('persists, retracts, reloads and emits date-level movement evidence',function(){
+    const h=createHarness({today:'2026-11-24'}),before=JSON.stringify(h.window.STATE.habits),occurrence=h.window.fixedWorkoutOccurrence('2026-11-23');
     expect(h.window.setPlannedWorkoutCompleted('2026-11-23',true)).toBe(true);
-    expect(h.window.STATE.dailyCheckIns['2026-11-23']).toMatchObject({date:'2026-11-23',plannedWorkoutCompleted:true});
+    expect(h.window.STATE.movementOverrides['2026-11-23'].completions[occurrence.id]).toEqual({occurrenceId:occurrence.id,date:'2026-11-23'});
     expect(h.window.plannedWorkoutCompletion('2026-11-23')).toMatchObject({complete:true,manual:true,legacy:false});
     expect(JSON.stringify(h.window.STATE.habits)).toBe(before);
-    expect(h.emitted.at(-1)).toMatchObject({action:'planned-workout-checkin',domains:['dailyCheckIns']});
+    expect(h.emitted.at(-1)).toMatchObject({action:'movement-complete',domains:['movementOverrides']});
     const reloaded=createHarness({today:'2026-11-24',state:h.window.JSON.parse(JSON.stringify(h.window.STATE))});
     expect(reloaded.window.plannedWorkoutCompletion('2026-11-23').complete).toBe(true);
     expect(reloaded.window.setPlannedWorkoutCompleted('2026-11-23',false)).toBe(true);
-    expect(reloaded.window.STATE.dailyCheckIns['2026-11-23'].plannedWorkoutCompleted).toBeUndefined();
+    expect(reloaded.window.STATE.movementOverrides['2026-11-23'].completions[occurrence.id]).toBeUndefined();
     expect(reloaded.window.plannedWorkoutCompletion('2026-11-23').complete).toBe(false);
   });
 
@@ -50,16 +50,39 @@ describe('R3 date-level planned workout completion',function(){
     expect(window.plannedWorkoutCompletion('2026-11-23')).toMatchObject({complete:true,manual:false,legacy:true});
   });
 
+  it('keeps Dashboard and Movement on the fixed R3 surface when today is moved from',function(){
+    const {window,document}=installUi('2026-11-26');document.body.innerHTML='<div id="v75-dashboard"></div><div id="v75-movement"></div>';
+    expect(window.setMovementAlternative('2026-11-26','Walk',45,'','move','2026-11-27')).toBe(true);
+    expect(window.lifeHubNowChoice('2026-11-26').kind).toBe('fixed-workout');
+    window.renderDashboardV75();window.renderMovementV75();
+    expect(document.getElementById('v75-dashboard').textContent).toContain('Walk replaced Upper B');
+    expect(document.getElementById('v75-dashboard').textContent).toContain('moved to 2026-11-27');
+    expect(document.getElementById('v75-movement').textContent).toContain('TODAY’S FIXED PLAN');
+    expect(document.getElementById('v75-movement').textContent).toContain('Walk replaced Upper B');
+    expect(document.getElementById('v75-movement').textContent).toContain('moved to 2026-11-27');
+    expect(document.querySelectorAll('#v75-movement .v78-schedule-row')).toHaveLength(7);
+    expect(document.getElementById('v75-movement').textContent).not.toContain('Flexible R2 rotation');
+  });
+
+  it.each(['2026-11-24','2026-11-27'])('renders %s optional movement with a neutral Dashboard badge',function(today){
+    const {window,document}=installUi(today);document.body.innerHTML='<div id="v75-dashboard"></div>';window.renderDashboardV75();
+    const status=document.querySelector('.cg-basic-workout .cg-basic-status');expect(status.textContent).toBe('Optional');expect(status.textContent).not.toMatch(/in progress|incomplete|missed/i);
+  });
+
+  it('does not overwrite an adopted winner after Dashboard Steps loses',function(){
+    const {window,document}=installUi('2026-11-24');document.body.innerHTML='<div id="v75-dashboard"></div>';window.renderDashboardV75();const winner=window.JSON.parse(window.JSON.stringify(window.STATE));winner.gratitude=(winner.gratitude||[]).concat([{id:'dashboard-winner',date:'2026-11-24',gratitude:'Winner'}]);window.setDailySteps=function(){window.STATE=winner;return false};document.getElementById('v75-steps').value='9000';expect(window.saveStepsV75()).toBe(false);expect(window.STATE).toEqual(winner);
+  });
+
   it('renders one Dashboard control and a seven-day editable/disabled Movement week',function(){
     const {window,document}=installUi('2026-11-24');window.showCelebrationToast=vi.fn();document.body.innerHTML='<div id="v75-dashboard"></div><div id="v75-movement"></div>';
     window.renderDashboardV75();window.renderMovementV75();
-    expect(document.querySelector('#v75-dashboard h2').textContent).toBe('Mobility + Pilates');
+    expect(document.querySelector('#v75-dashboard').textContent).toContain('Optional');
     expect(document.querySelectorAll('#v75-dashboard [data-v78-completion-date]')).toHaveLength(1);
     expect(document.querySelector('#v75-dashboard [data-v78-plan-date]').textContent).toBe('View plan');
     expect(document.querySelector('#v75-dashboard').textContent).not.toMatch(/Start workout|Resume workout/i);
     const rows=Array.from(document.querySelectorAll('#v75-movement .v78-schedule-row'));
     expect(rows).toHaveLength(7);
-    expect(rows.map(function(row){return row.querySelector('strong').textContent})).toEqual(['Upper A','Mobility + Pilates','Lower A','Upper B','Cardio','Lower B','Extra-long walk']);
+    expect(rows.map(function(row){return row.querySelector('strong').textContent})).toEqual(['Upper A','Optional · Mobility + Pilates','Lower A','Upper B','Optional · 25-minute cycle + 20-minute StairMaster','Lower B','Minimum 90-minute walk']);
     expect(rows.slice(0,2).every(function(row){return !row.querySelector('input').disabled})).toBe(true);
     expect(rows.slice(2).every(function(row){return row.querySelector('input').disabled})).toBe(true);
     expect(document.querySelectorAll('#v75-movement [data-v78-plan-date]')).toHaveLength(8);

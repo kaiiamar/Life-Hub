@@ -19,6 +19,7 @@ function installClock(window,dateKey){
 function defaultState(){
   return {
     dailyCheckIns:{},
+    movementOverrides:{},
     trainingSessions:{},
     reading:{sessions:{},activeSessionId:null},
     water:{},
@@ -59,6 +60,7 @@ export function createHarness(options={}){
   window.getHabitDayState=function(){return 'active'};
   window.habitStreak=function(){return 0};
   window.habitIsActiveOnDate=function(habit,key){if(habit&&habit.startDate&&key<habit.startDate)return false;return !(habit&&habit.lifecycle&&habit.lifecycle.inactivePeriods||[]).some(function(range){return range&&key>=range.from&&(range.to===null||key<range.to)})};
+  window.habitLifecycleStatus=function(habit,value){const key=window.localDateKey(value instanceof window.Date?value:new window.Date(value||window.Date.now()));const ranges=habit&&habit.lifecycle&&habit.lifecycle.inactivePeriods||[];for(let index=ranges.length-1;index>=0;index--){const range=ranges[index];if(range&&range.from<=key&&(range.to===null||key<range.to))return range.kind}return 'active'};
   window.habitManualCompleted=function(habit,key){return !!(habit.logs&&habit.logs[key])};
   window.toggleHabit=function(id,key){const habit=window.STATE.habits.find(function(item){return item.id===id});if(!habit)return false;if(habit.logs[key])delete habit.logs[key];else habit.logs[key]=true;return true};
   window.closeModal=function(){window.document.getElementById('modal').style.display='none'};

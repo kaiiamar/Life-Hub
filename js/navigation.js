@@ -446,11 +446,11 @@ function nav(page,onComplete){
     document.querySelectorAll('.mobile-command-item').forEach(function(b){b.classList.remove('active');b.removeAttribute('aria-current')});
     pageEl.classList.add('active');
     document.querySelectorAll('.nav-item').forEach(function(b){if(b.getAttribute('onclick')==="nav('"+shellPage+"')"){b.classList.add('active');b.setAttribute('aria-current','page')}});
-    var mainPages=['dashboard','workout','finance','insights','more'];
+    var mainPages=['dashboard','tracker','workout','finance','more'];
     var matched=false;
     document.querySelectorAll('.topnav-link').forEach(function(b){if(b.getAttribute('data-page')===shellPage){b.classList.add('active');b.setAttribute('aria-current','page');matched=true}});
     document.querySelectorAll('.mobile-command-item[data-page]').forEach(function(b){if(b.getAttribute('data-page')===shellPage){b.classList.add('active');b.setAttribute('aria-current','page')}});
-    var mobileDirect=['dashboard','workout','finance','insights','more'];
+    var mobileDirect=['dashboard','tracker','workout','finance','more'];
     var mobileMore=document.getElementById('mobile-command-more');
     if(mobileMore&&mobileDirect.indexOf(shellPage)===-1){mobileMore.classList.add('active');mobileMore.setAttribute('aria-current','page')}
     // If not a main tab, highlight the More button instead
@@ -458,7 +458,7 @@ function nav(page,onComplete){
       var moreBtn=document.getElementById('topnav-more-btn');
       if(moreBtn)moreBtn.classList.add('active');
     }
-    var titles={planner:'Today',dashboard:'Dashboard',goals:'Goals',habits:'Habits',workout:'Movement',finance:'Finance',review:'Reviews',insights:'Insights',relationships:'Relationships',gratitude:'Gratitude',watchlist:'Watch List',wishlist:'Wishlist',skincare:'Skincare',tasks:'Tasks','winter-arc':'Workout'};
+    var titles={planner:'Today',dashboard:'Dashboard',tracker:'Tracker',goals:'Goals',habits:'Habits',workout:'Movement',finance:'Finance',review:'Reviews',relationships:'Relationships',gratitude:'Gratitude',watchlist:'Watch List',wishlist:'Wishlist',skincare:'Skincare',tasks:'Tasks','winter-arc':'Workout'};
     var mTitle=document.getElementById('mobile-title');if(mTitle)mTitle.textContent=titles[page]||'';
     closeSidebar();
     renderPage(page);

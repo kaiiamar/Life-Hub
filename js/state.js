@@ -38,29 +38,39 @@ try{
   configureLifeHubAuthPersistence();
 }catch(e){console.warn('Firebase init failed: '+_stateErrorCode(e));setSyncStatus('error')}
 
-var LIFEHUB_JOURNAL_HEAD_KEY='lifehub_journal_head_v1';
-var LIFEHUB_JOURNAL_SLOT_KEYS=['lifehub_journal_generation_0_v1','lifehub_journal_generation_1_v1'];
+var LIFEHUB_JOURNAL_HEAD_KEY='lifehub_journal_head_v2';
+var LIFEHUB_JOURNAL_PREVIOUS_HEAD_KEY='lifehub_journal_previous_head_v2';
+var LIFEHUB_JOURNAL_SLOT_KEYS=['lifehub_journal_generation_0_v2','lifehub_journal_generation_1_v2'];
+var LIFEHUB_V78_JOURNAL_HEAD_KEY='lifehub_journal_head_v1';
+var LIFEHUB_V78_JOURNAL_SLOT_KEYS=['lifehub_journal_generation_0_v1','lifehub_journal_generation_1_v1'];
 var _lifeHubStartupGeneration=null;
 var _lifeHubStartupGenerationSlot=null;
-function _completeLifeHubGeneration(value){
-  if(!value||typeof value!=='object'||Array.isArray(value)||value.version!==1||!Number.isInteger(value.generation)||value.generation<1)return false;
+function _lifeHubMarker(raw){try{var value=JSON.parse(raw||'null');return value&&Number.isInteger(value.slot)&&(value.slot===0||value.slot===1)&&Number.isSafeInteger(value.generation)&&value.generation>0&&(value.commitId===undefined||typeof value.commitId==='string'&&/^[A-Za-z0-9_-]{8,120}$/.test(value.commitId))?value:null}catch(e){return null}}
+function _completeLifeHubGeneration(value,version){
+  if(!value||typeof value!=='object'||Array.isArray(value)||value.version!==version||!Number.isInteger(value.generation)||value.generation<1||(value.commitId!==undefined&&(typeof value.commitId!=='string'||!/^[A-Za-z0-9_-]{8,120}$/.test(value.commitId))))return false;
   if(!value.state||typeof value.state!=='object'||Array.isArray(value.state))return false;
   if(!value.metadata||typeof value.metadata!=='object'||Array.isArray(value.metadata)||!value.metadata.domainRevisions||typeof value.metadata.domainRevisions!=='object'||Array.isArray(value.metadata.domainRevisions)||!value.metadata.domainExists||typeof value.metadata.domainExists!=='object'||Array.isArray(value.metadata.domainExists))return false;
   if(!value.queue||typeof value.queue!=='object'||Array.isArray(value.queue)||!value.conflicts||typeof value.conflicts!=='object'||Array.isArray(value.conflicts))return false;
-  var snapshots=value.snapshots;if(!snapshots||typeof snapshots!=='object'||Array.isArray(snapshots)||!snapshots.local||typeof snapshots.local!=='object'||Array.isArray(snapshots.local)||!snapshots.cloud||typeof snapshots.cloud!=='object'||Array.isArray(snapshots.cloud))return false;
-  return true;
+  if(version===2)return !!value.recovery&&typeof value.recovery==='object'&&!Array.isArray(value.recovery);
+  var snapshots=value.snapshots;return !!snapshots&&typeof snapshots==='object'&&!Array.isArray(snapshots)&&!!snapshots.local&&typeof snapshots.local==='object'&&!Array.isArray(snapshots.local)&&!!snapshots.cloud&&typeof snapshots.cloud==='object'&&!Array.isArray(snapshots.cloud);
 }
-function _readLifeHubGenerationSlot(slot){
+function _readLifeHubGenerationSlot(slot,version){
   if(slot!==0&&slot!==1)return null;
-  try{var raw=localStorage.getItem(LIFEHUB_JOURNAL_SLOT_KEYS[slot]);if(!raw)return null;var value=JSON.parse(raw);return _completeLifeHubGeneration(value)?value:null}catch(e){return null}
+  var keys=version===2?LIFEHUB_JOURNAL_SLOT_KEYS:LIFEHUB_V78_JOURNAL_SLOT_KEYS;
+  try{var raw=localStorage.getItem(keys[slot]);if(!raw)return null;var value=JSON.parse(raw);return _completeLifeHubGeneration(value,version)?value:null}catch(e){return null}
 }
 function _lifeHubGenerationCandidates(){
-  var head=null;try{var raw=localStorage.getItem(LIFEHUB_JOURNAL_HEAD_KEY);if(raw==='0'||raw==='1')head=Number(raw)}catch(e){}
-  var order=head===null?[0,1]:[head,head===0?1:0],out=[];order.forEach(function(slot){var value=_readLifeHubGenerationSlot(slot);if(value)out.push({slot:slot,value:value})});return out;
+  var out=[],seen={};function addMarker(marker){if(!marker)return;var value=_readLifeHubGenerationSlot(marker.slot,2),identity=value&&value.commitId;if(value&&value.generation===marker.generation&&(marker.commitId===undefined||identity===marker.commitId)&&!seen['v2-'+marker.slot+'-'+marker.generation+'-'+(marker.commitId||'legacy')]){seen['v2-'+marker.slot+'-'+marker.generation+'-'+(marker.commitId||'legacy')]=true;out.push({slot:marker.slot,value:value,version:2})}}
+  try{addMarker(_lifeHubMarker(localStorage.getItem(LIFEHUB_JOURNAL_HEAD_KEY)));addMarker(_lifeHubMarker(localStorage.getItem(LIFEHUB_JOURNAL_PREVIOUS_HEAD_KEY)))}catch(e){}
+  var oldHead=null;try{var raw=localStorage.getItem(LIFEHUB_V78_JOURNAL_HEAD_KEY);if(raw==='0'||raw==='1')oldHead=Number(raw)}catch(e){}
+  var order=oldHead===null?[0,1]:[oldHead,oldHead===0?1:0];order.forEach(function(slot){var value=_readLifeHubGenerationSlot(slot,1);if(value)out.push({slot:slot,value:value,version:1})});return out;
 }
 function loadState(){
-  var generations=_lifeHubGenerationCandidates();if(generations.length){_lifeHubStartupGeneration=generations[0].value;_lifeHubStartupGenerationSlot=generations[0].slot;return JSON.parse(JSON.stringify(generations[0].value.state))}
-  try{var v=localStorage.getItem(KEY);return v?JSON.parse(v):null}catch(e){return null}
+  // Startup records are provisional until persistence.js validates the complete
+  // journal or canonical bundle. Never publish a state whose companions may be
+  // malformed, because doing so can detach it from its queue and revisions.
+  var generations=_lifeHubGenerationCandidates();if(generations.length){_lifeHubStartupGeneration=generations[0].value;_lifeHubStartupGenerationSlot=generations[0].slot}
+  return null;
 }
 
 // Attach the signed-in Firebase identity to calls made to the private backend.
@@ -183,6 +193,7 @@ var DEFAULT_STATE = {
   // Winter Arc execution is keyed by deterministic occurrence ID. Historical
   // generic workouts remain in `workouts` and are never rewritten into this map.
   trainingSessions:{},
+  movementOverrides:{},
   dailyCheckIns:{},
   // Routine R2: house per stay (Sunday-keyed overrides) and Sunday plan ticks.
   routine:{version:1,stays:{},sundayPlans:{}},

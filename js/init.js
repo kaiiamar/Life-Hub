@@ -19,8 +19,9 @@ document.addEventListener('lifehub:change',function(event){
   var detail=event.detail||{};if(detail.rendered||detail.source==='sync')return;
   var domains=detail.domains||[],habitsChanged=domains.indexOf('habits')!==-1;
   var trainingSessionsChanged=domains.indexOf('trainingSessions')!==-1;
-  var movementChanged=domains.indexOf('workouts')!==-1||domains.indexOf('metrics')!==-1||trainingSessionsChanged||domains.indexOf('weeklyCheckIns')!==-1;
-  var basicsChanged=habitsChanged||domains.indexOf('water')!==-1||domains.indexOf('waterSettings')!==-1||domains.indexOf('dailyCheckIns')!==-1||trainingSessionsChanged;
+  var movementChanged=domains.indexOf('workouts')!==-1||domains.indexOf('metrics')!==-1||trainingSessionsChanged||domains.indexOf('weeklyCheckIns')!==-1||domains.indexOf('movementOverrides')!==-1;
+  var basicsChanged=habitsChanged||domains.indexOf('water')!==-1||domains.indexOf('waterSettings')!==-1||domains.indexOf('dailyCheckIns')!==-1||trainingSessionsChanged||domains.indexOf('movementOverrides')!==-1;
+  if((habitsChanged||basicsChanged||domains.indexOf('metrics')!==-1)&&_lifeHubPageActive('tracker')&&typeof renderTracker==='function')renderTracker();
   if(habitsChanged&&_lifeHubPageActive('habits')&&typeof renderHabits==='function')renderHabits();
   if(_lifeHubPageActive('planner')&&typeof refreshPlannerCards==='function'){
     var cards=[];if(basicsChanged)cards.push('basics');if(habitsChanged)cards=cards.concat(['habits','welcome','sweep','short']);if(trainingSessionsChanged)cards.push('training');if(domains.indexOf('water')!==-1)cards=cards.concat(['waterweight','welcome','sweep','short']);if(domains.indexOf('workouts')!==-1||domains.indexOf('metrics')!==-1||domains.indexOf('weeklyCheckIns')!==-1)cards.push('training');
@@ -96,6 +97,7 @@ function migrateMondayWeekKeys(state){
   return changed;
 }
 
+if(typeof _restorePersistenceMetadata==='function')_restorePersistenceMetadata();
 if(_firebaseReady)setSyncStatus('saving');
 loadFromCloud(function(){
   // Shared candidate preparation has already backfilled, migrated, strictly
@@ -107,10 +109,9 @@ loadFromCloud(function(){
   // flag behind (__habitIntegrationsV1 pattern). The remap is self-checking
   // through isMondayKey, so a restored-and-retried run is safe.
   if(!STATE.__mondayWeeksV1){
-    var mondayWeeksSnapshot=typeof _clone==='function'?_clone(STATE):JSON.parse(JSON.stringify(STATE));
     migrateMondayWeekKeys(STATE);
     STATE.__mondayWeeksV1=true;
-    if(!saveState({suppressUndo:true}))STATE=mondayWeeksSnapshot;
+    saveState({suppressUndo:true});
   }
 
   // ---- HABIT INTEGRATIONS + RUN STORAGE MIGRATION (one-shot) ------------
@@ -185,7 +186,6 @@ loadFromCloud(function(){
   // Completed workouts, runs, weigh-ins and other metrics live in separate
   // domains and are deliberately left unchanged.
   if(!STATE.__bodyCompositionPlanV4){
-    var _planSnap=typeof _clone==='function'?_clone(STATE):JSON.parse(JSON.stringify(STATE));
     STATE.trainingPlan={
       template:JSON.parse(JSON.stringify(TRAINING_TEMPLATE)),
       program:JSON.parse(JSON.stringify(BODY_COMPOSITION_PROGRAM)),
@@ -196,7 +196,7 @@ loadFromCloud(function(){
       return !(e&&e.name==='Half Marathon'&&e.date==='2026-09-20'&&e.note==='21.1km race day');
     });
     STATE.__bodyCompositionPlanV4=true;
-    if(!saveState({suppressUndo:true}))STATE=_planSnap;
+    saveState({suppressUndo:true});
   }
 
   // ---- DAILY REHAB HABIT (one-shot) ---------------------------------------
@@ -204,10 +204,9 @@ loadFromCloud(function(){
   // carries its exercise list in `details` (a field the validator permits and
   // the habit sync-merge preserves) so the habit card can expand to show what it
   // entails. Guarded by a flag AND an id check so it seeds exactly once and
-  // never duplicates a habit the user may already have. Snapshot/rollback on a
-  // refused save, matching the other one-shot migrations above.
+  // never duplicates a habit the user may already have. saveState owns
+  // rollback and concurrent-winner adoption, matching the other one-shot migrations above.
   if(!STATE.__rehabHabitV1){
-    var _rehabSnap=typeof _clone==='function'?_clone(STATE):JSON.parse(JSON.stringify(STATE));
     if(!Array.isArray(STATE.habits))STATE.habits=[];
     if(!STATE.habits.some(function(h){return h&&h.id==='rehab-daily-5min'})){
       STATE.habits.push({
@@ -228,7 +227,7 @@ loadFromCloud(function(){
       });
     }
     STATE.__rehabHabitV1=true;
-    if(!saveState({suppressUndo:true}))STATE=_rehabSnap;
+    saveState({suppressUndo:true});
   }
 
   // ---- INJURY RE-ENTRY PLAN + HABITS (one-shot) --------------------------
@@ -237,7 +236,6 @@ loadFromCloud(function(){
   // its cadence), while workouts, runs, metrics and all habit completions remain
   // untouched. The challenge entry is only a date marker until rules are known.
   if(!STATE.__injuryReentryV1){
-    var _reentrySnap=typeof _clone==='function'?_clone(STATE):JSON.parse(JSON.stringify(STATE));
     var _reentryToday=localDateKey(new Date());
     if(!Array.isArray(STATE.habits))STATE.habits=[];
     if(!Array.isArray(STATE.trainingEvents))STATE.trainingEvents=[];
@@ -312,16 +310,15 @@ loadFromCloud(function(){
     }
     STATE.__rehabHabitV1=true;
     STATE.__injuryReentryV1=true;
-    if(!saveState({suppressUndo:true}))STATE=_reentrySnap;
+    saveState({suppressUndo:true});
   }
 
   // ---- 75 ME CHALLENGE (one-shot) ----------------------------------------
   // Seed the 5 Oct–18 Dec challenge after cloud data loads. Canonical habit,
   // water and workout records remain the only completion sources; the challenge
   // domain stores configuration only, so a missed day never mutates the dates or
-  // restarts the calendar. Snapshot/rollback protects every existing history.
+  // restarts the calendar. saveState protects every existing history.
   if(typeof reconcileDailyBasicsState!=='function'&&!STATE.__challenge75V1){
-    var _challengeSnap=typeof _clone==='function'?_clone(STATE):JSON.parse(JSON.stringify(STATE));
     var _challengeStart='2026-10-05',_challengeEnd='2026-12-18',_challengeArchive='2026-12-19';
     if(!STATE.challenges||typeof STATE.challenges!=='object'||Array.isArray(STATE.challenges))STATE.challenges={};
     if(!Array.isArray(STATE.habits))STATE.habits=[];
@@ -406,7 +403,7 @@ loadFromCloud(function(){
     else STATE.trainingEvents.push({id:'75-day-challenge-2026-10-05',name:'75 Me Challenge begins',date:_challengeStart,note:'75 Me Challenge · ends 18 December 2026'});
 
     STATE.__challenge75V1=true;
-    if(!saveState({suppressUndo:true}))STATE=_challengeSnap;
+    saveState({suppressUndo:true});
   }
 
   // ---- 75 ME PRESENTATION NAME (one-shot) --------------------------------
@@ -414,7 +411,6 @@ loadFromCloud(function(){
   // challenge definition and its deterministic event; completion data and dates
   // remain untouched.
   if(typeof reconcileDailyBasicsState!=='function'&&!STATE.__challenge75NameV1){
-    var _challengeNameSnap=typeof _clone==='function'?_clone(STATE):JSON.parse(JSON.stringify(STATE));
     if(STATE.challenges&&STATE.challenges[LEGACY_CHALLENGE_75_ID])STATE.challenges[LEGACY_CHALLENGE_75_ID].title='75 Me Challenge';
     (STATE.trainingEvents||[]).forEach(function(event){
       if(!event)return;
@@ -423,7 +419,7 @@ loadFromCloud(function(){
       }
     });
     STATE.__challenge75NameV1=true;
-    if(!saveState({suppressUndo:true}))STATE=_challengeNameSnap;
+    saveState({suppressUndo:true});
   }
 
   // ---- WINTER ARC: 75 ME TRAINING PLAN V1 (one-shot) ---------------------
@@ -432,7 +428,6 @@ loadFromCloud(function(){
   // history. New evidence stores start empty; only an existing sleep value is
   // copied into a missing daily check-in field.
   if(typeof reconcileDailyBasicsState!=='function'&&(!STATE.__winterArcV1||!STATE.challenges||!STATE.challenges['winter-arc-75-me-v1']||STATE.challenges['winter-arc-75-me-v1'].startDate!=='2026-10-05'||STATE.challenges['winter-arc-75-me-v1'].endDate!=='2026-12-18')){
-    var _winterSnap=typeof _clone==='function'?_clone(STATE):JSON.parse(JSON.stringify(STATE));
     var _winterPlan=typeof WINTER_ARC_TRAINING_V1!=='undefined'?WINTER_ARC_TRAINING_V1:null;
     if(_winterPlan){
       if(!STATE.trainingSessions||Array.isArray(STATE.trainingSessions))STATE.trainingSessions={};
@@ -478,7 +473,7 @@ loadFromCloud(function(){
         ruleIds:_winterPlan.challenge.rules.map(function(rule){return rule.id}),habitIds:{duolingo:_duolingo.id,manna:_manna.id}
       });
       STATE.__winterArcV1=true;
-      if(!saveState({suppressUndo:true}))STATE=_winterSnap;
+      saveState({suppressUndo:true});
     }
   }
 
@@ -493,9 +488,8 @@ loadFromCloud(function(){
   // so any running habit is retired from the active list. Archived, not deleted:
   // the lifecycle model keeps every completion and the habit can be restored
   // from the Archive view. Targets habits linked to runs (integration key) or
-  // named for running. Snapshot/rollback on a refused save.
+  // named for running. saveState owns rollback and winner adoption.
   if(!STATE.__runHabitRetiredV1){
-    var _runSnap=typeof _clone==='function'?_clone(STATE):JSON.parse(JSON.stringify(STATE));
     var _runToday=localDateKey(new Date());
     (STATE.habits||[]).forEach(function(h){
       if(!h)return;
@@ -507,7 +501,7 @@ loadFromCloud(function(){
       if(typeof _setHabitLifecycleKind==='function')_setHabitLifecycleKind(h,'archived',_runToday);
     });
     STATE.__runHabitRetiredV1=true;
-    if(!saveState({suppressUndo:true}))STATE=_runSnap;
+    saveState({suppressUndo:true});
   }
 
   // ---- TASKS MIGRATION (one-shot) -----------------------------------------
@@ -688,7 +682,7 @@ refreshLifeHubDayBoundary();
 window.addEventListener('pageshow',function(){refreshLifeHubDayBoundary();if(typeof _refreshFromCloud==='function')_refreshFromCloud()});
 window.addEventListener('storage',function(event){
   if(event.key===LIFEHUB_JOURNAL_HEAD_KEY){if(typeof applyLifeHubStorageGeneration==='function')applyLifeHubStorageGeneration(event.newValue);return}
-  if(event.key!==KEY||!event.newValue)return;try{var incoming=JSON.parse(event.newValue);if(typeof applyLifeHubStorageCandidate==='function')applyLifeHubStorageCandidate(incoming)}catch(error){if(typeof applyLifeHubStorageGeneration==='function')applyLifeHubStorageGeneration();else if(typeof _setCloudIssue==='function')_setCloudIssue({code:'data-validation',safeIssue:{stage:'parse',domain:null,field:'state',reason:'Stored data does not match the supported shape.'}},'cross-tab')}
+  if(event.key!==KEY||!event.newValue)return;try{var incoming=JSON.parse(event.newValue);if(typeof applyLifeHubStorageCandidate==='function')applyLifeHubStorageCandidate(incoming)}catch(error){if(typeof _setCloudIssue==='function')_setCloudIssue({code:'data-validation',safeIssue:{stage:'parse',domain:null,field:'state',reason:'Stored data does not match the supported shape.'}},'cross-tab')}
 });
 
 if('serviceWorker' in navigator){

@@ -396,7 +396,15 @@
     effectiveDate:'2026-11-23',weekStartsOn:1,scheduling:'fixed-weekday',
     safety:RECURRING_PLAN.safety,
     progression:RECURRING_PLAN.progression,
-    weekPattern:RECURRING_PLAN.weekPattern,
+    weekPattern:[
+      Object.assign({},RECURRING_PLAN.weekPattern[0],{required:true,optional:false}),
+      Object.assign({},RECURRING_PLAN.weekPattern[1],{required:false,optional:true,label:'Mobility + Pilates'}),
+      Object.assign({},RECURRING_PLAN.weekPattern[2],{required:true,optional:false}),
+      Object.assign({},RECURRING_PLAN.weekPattern[3],{required:true,optional:false}),
+      Object.assign({},RECURRING_PLAN.weekPattern[4],{required:false,optional:true,label:'25-minute cycle + 20-minute StairMaster'}),
+      Object.assign({},RECURRING_PLAN.weekPattern[5],{required:true,optional:false}),
+      Object.assign({},RECURRING_PLAN.weekPattern[6],{required:true,optional:false,label:'Minimum 90-minute walk'})
+    ],
     exercises:RECURRING_PLAN.exercises
   };
 

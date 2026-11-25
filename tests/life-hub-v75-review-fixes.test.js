@@ -71,14 +71,14 @@ describe('v75 review security and compatibility fixes',function(){
   });
 
   it('keeps every More section available as an ordinary keyboard button',function(){
-    const document=new JSDOM(source('index.html')).window.document;
+    const document=new JSDOM(source('index.html'),{url:'https://example.test'}).window.document;
     const controls=Array.from(document.querySelectorAll('#page-more .v75-segmented button'));
-    expect(controls).toHaveLength(3);
+    expect(controls).toHaveLength(4);
     expect(controls.every(function(button){return !button.hasAttribute('role')&&!button.hasAttribute('tabindex')})).toBe(true);
     expect(document.querySelector('#page-more [role="tablist"]')).toBeNull();
 
     const h=installV75('2026-11-16',completeState(createHarness().state));
-    h.window.document.body.innerHTML='<div class="page active" id="page-more"><button id="more-tab-goals" aria-pressed="true"></button><button id="more-tab-reset" aria-pressed="false"></button><button id="more-tab-settings" aria-pressed="false"></button><section id="more-goals"><div id="v75-goals"></div></section><section id="more-reset"><div id="v75-reset"></div></section><section id="more-settings"><div id="v75-settings"></div></section></div>';
+    h.window.document.body.innerHTML='<div class="page active" id="page-more"><button id="more-tab-goals" aria-pressed="true"></button><button id="more-tab-insights" aria-pressed="false"></button><button id="more-tab-reset" aria-pressed="false"></button><button id="more-tab-settings" aria-pressed="false"></button><section id="more-goals"><div id="v75-goals"></div></section><section id="more-insights"><div id="v75-insights"></div></section><section id="more-reset"><div id="v75-reset"></div></section><section id="more-settings"><div id="v75-settings"></div></section></div>';
     const settings=h.window.document.getElementById('more-tab-settings');
     expect(h.window.switchMoreTab('settings',settings)).toBe(true);
     expect(Array.from(h.window.document.querySelectorAll('#page-more button')).every(function(button){return button.tabIndex===0})).toBe(true);
@@ -122,7 +122,7 @@ describe('v75 review security and compatibility fixes',function(){
       h.window.nav(h.window.initialLifeHubRoute());
       return {window:h.window,opened:opened};
     }
-    expect(route('#insights').opened).toBe('insights');
+    expect(route('#insights').opened).toBe('more');
     expect(route('#calendar').opened).toBe('workout');
     expect(route('#settings').opened).toBe('more');
     const unknown=route('#not-a-page');

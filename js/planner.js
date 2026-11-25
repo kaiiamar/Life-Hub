@@ -840,19 +840,13 @@ function sweepRecord(dateKey,stepKey,value){
 // card is allowed (R17.3, R17.5).
 function sweepAdvance(dateKey){
   if(!dateKey)return false;
-  var existed=!!(STATE.sweep&&STATE.sweep[dateKey]);
   var rec=sweepBegin(dateKey);
   if(rec.step==='summary')return true;
   var from=SWEEP_STEPS[rec.step]||null;
-  var prevStep=rec.step,prevCompleted=rec.completedAt;
   var next=rec.step+1;
   if(next>=SWEEP_STEPS.length){rec.step='summary';rec.completedAt=new Date().toISOString()}
   else rec.step=next;
-  if(!saveState()){
-    rec.step=prevStep;rec.completedAt=prevCompleted;
-    if(!existed)delete STATE.sweep[dateKey];
-    return false;
-  }
+  if(!saveState())return false;
   var affected=['sweep'].concat((from&&SWEEP_STEP_CARDS[from])||[]);
   if(typeof refreshPlannerCards==='function')refreshPlannerCards(affected,{includeInputCards:true});
   return true;

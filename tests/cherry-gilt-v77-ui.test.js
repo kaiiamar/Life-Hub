@@ -19,7 +19,7 @@ describe('Cherry Gilt v77 composition',function(){
     expect(html).toContain('cg-page-intro');
     expect(html).toContain('cg-paper-sheet');
     expect((html.match(/class="mobile-command-item/g)||[])).toHaveLength(5);
-    ['Dashboard','Movement','Finance','Insights','More'].reduce(function(position,label){const next=html.indexOf('>'+label+'<',position+1);expect(next).toBeGreaterThan(position);return next},-1);
+    ['Dashboard','Tracker','Movement','Finance','More'].reduce(function(position,label){const next=html.indexOf('>'+label+'<',position+1);expect(next).toBeGreaterThan(position);return next},-1);
     expect(css).toContain('.topnav-link.active');
     expect(css).toContain('.mobile-command-item.active');
     expect(css).toContain('box-shadow:3px 3px 0 var(--cg-plum)');

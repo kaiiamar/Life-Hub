@@ -6,8 +6,8 @@ function saveGratitudeEntry(){var date=(document.getElementById('m-gdate')||{}).
 // Single write path for gratitude captured outside the Gratitude page — the
 // evening sweep step (js/planner.js sweepSubmitGratitude) and the planner's
 // evening gratitude card both delegate here through a typeof guard. Returns
-// true only when the entry was persisted; a refused save is rolled back so
-// the caller can leave the input intact for another try.
+// true only when the entry was persisted; saveState owns failure rollback or
+// concurrent-winner adoption so the caller can leave the input intact.
 function sweepSaveGratitude(text){
   var t=String(text||'').trim();
   if(!t)return false;
@@ -15,7 +15,7 @@ function sweepSaveGratitude(text){
   var isFirstEver=STATE.gratitude.length===0;
   var today=localDateKey(new Date());
   STATE.gratitude.push({id:g(),date:today,wins:'',gratitude:t});
-  if(!saveState()){STATE.gratitude.pop();return false}
+  if(!saveState())return false;
   try{celebrateGratitudeMilestone(today,isFirstEver)}catch(e){}
   return true;
 }

@@ -54,7 +54,7 @@ function reconcileDailyBasicsState(targetState){
   Object.keys(habit.logProvenance||{}).forEach(function(dateKey){if(dateKey<DAILY_BASICS_EFFECTIVE_DATE)return;var steps=(state.dailyCheckIns&&state.dailyCheckIns[dateKey]||{}).steps;if(!Number.isInteger(steps)||steps<DAILY_STEPS_TARGET)_setBasicSource(habit,dateKey,false)});
   state.__dailyBasicsV1=true;var changedDomains=[];Object.keys(state).forEach(function(domain){if(JSON.stringify(before[domain])!==JSON.stringify(state[domain]))changedDomains.push(domain)});return {ok:true,changed:changedDomains.length>0,changedDomains:changedDomains};
 }
-function migrateDailyBasicsV1(){var snapshot=_dailyBasicsClone(STATE),result=reconcileDailyBasicsState(STATE);if(!result.ok){STATE=snapshot;console.error('Daily Basics migration could not resolve managed Steps ownership.');return false}if(!result.changed)return true;if(!saveStateOrRollback(snapshot,{suppressUndo:true})){STATE=snapshot;return false}return true}
+function migrateDailyBasicsV1(){var snapshot=_dailyBasicsClone(STATE),result=reconcileDailyBasicsState(STATE);if(!result.ok){STATE=snapshot;console.error('Daily Basics migration could not resolve managed Steps ownership.');return false}if(!result.changed)return true;if(!saveStateOrRollback(snapshot,{suppressUndo:true}))return false;return true}
 
 function waterMlForDate(value,targetState){
   var state=targetState||STATE,key=String(value||''),glassMl=Number(state.waterSettings&&state.waterSettings.glassMl||250),units=Number((state.water||{})[key]||0);if(!_dailyBasicsValidDate(key)||!Number.isFinite(glassMl)||glassMl<=0||!Number.isFinite(units)||units<0)return 0;return Math.round(units*glassMl);
@@ -69,11 +69,11 @@ function setDailyWaterMl(value,ml){
 function dailyBasicsStatus(dateKey){
   var key=dateKey||localDateKey(new Date());if(!_dailyBasicsValidDate(key))return null;if(key<DAILY_BASICS_EFFECTIVE_DATE)return {date:key,applicable:false,rows:[]};
   var check=(STATE.dailyCheckIns||{})[key]||{},managed=resolveManagedStepsHabit(STATE,{create:false}),habit=managed.ok&&managed.habit,manual=!!(habit&&habit.logProvenance&&habit.logProvenance[key]&&habit.logProvenance[key].manual===true),steps=Number.isInteger(check.steps)?check.steps:0;
-  var occurrence=typeof currentWorkoutOccurrence==='function'?currentWorkoutOccurrence(key):null,legacySession=occurrence&&STATE.trainingSessions&&STATE.trainingSessions[occurrence.id],legacyDone=!!(legacySession&&typeof workoutSessionMatchesOccurrence==='function'&&workoutSessionMatchesOccurrence(legacySession)&&legacySession.status==='completed'&&legacySession.manualCompletion===true&&legacySession.qualifies===true&&legacySession.code!=='REST-SAFETY'),fixedCompletion=typeof plannedWorkoutCompletion==='function'&&key>='2026-11-23'?plannedWorkoutCompletion(key):null,workoutDone=fixedCompletion?fixedCompletion.complete:legacyDone;
+  var model=typeof movementDayStatus==='function'?movementDayStatus(key):null,occurrence=model&&model.occurrence||(typeof currentWorkoutOccurrence==='function'?currentWorkoutOccurrence(key):null),legacySession=occurrence&&STATE.trainingSessions&&STATE.trainingSessions[occurrence.id],legacyDone=!!(legacySession&&typeof workoutSessionMatchesOccurrence==='function'&&workoutSessionMatchesOccurrence(legacySession)&&legacySession.status==='completed'&&legacySession.manualCompletion===true&&legacySession.qualifies===true&&legacySession.code!=='REST-SAFETY'),fixedCompletion=typeof plannedWorkoutCompletion==='function'&&key>='2026-11-23'?plannedWorkoutCompletion(key):null,workoutDone=fixedCompletion?fixedCompletion.complete:legacyDone;
   var waterMl=waterMlForDate(key);
   return {date:key,applicable:true,rows:[
     {id:'steps',label:'Steps',done:steps>=DAILY_STEPS_TARGET,status:steps>=DAILY_STEPS_TARGET?'Complete':steps.toLocaleString()+' of 8,000',target:DAILY_STEPS_TARGET,value:steps,action:'steps'},
-    {id:'workout',label:'Planned workout',done:workoutDone,status:workoutDone?'Complete':occurrence?occurrence.label:'Not available',target:occurrence&&occurrence.label||'',action:'workout'},
+    {id:'workout',label:'Movement',done:workoutDone,status:model?model.label:workoutDone?'Complete':occurrence?occurrence.label:'Not available',target:occurrence&&occurrence.label||'',optional:!!(model&&model.optional),action:'workout'},
     {id:'water',label:'Water',done:waterMl>=DAILY_WATER_TARGET_ML,status:waterMl>=DAILY_WATER_TARGET_ML?'Complete':waterMl.toLocaleString()+' of 2,000 ml',target:DAILY_WATER_TARGET_ML,value:waterMl,action:'water'}
   ]};
 }
