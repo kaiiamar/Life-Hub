@@ -28,6 +28,10 @@ export function rootPayloadFixtures(){
     journalV79:{version:2,generation:1,commitId:'synthetic-commit-1234',state:clone(state),metadata:clone(metadata),queue:queue,conflicts:conflicts,recovery:{domainSnapshotLoaded:true,bootstrapCloudReadFailed:false,bootstrapDirtyDomains:{},lastCloudUpdatedAt:null}}
   }
 }
+export function jsonStringRootFixture(kind){
+  if(kind==='known-adapter-invalid'){const state=historyFixture('v77');state.habits=[{id:'invalid-known-state'}];return JSON.stringify(state)}
+  return JSON.stringify({version:3,data:{synthetic:'never-consume'},state:{synthetic:'never-consume'}})
+}
 export function rootShapeDiagnosticFixtures(){
   const payloads=rootPayloadFixtures();return [
     {name:'not-applicable',diagnosticOnly:true,expected:'not-applicable'},
