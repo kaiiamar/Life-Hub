@@ -59,7 +59,7 @@ describe('v78 selected-date Catch up',function(){
     document.getElementById('v78-catch-up-steps').value='8000';document.getElementById('v78-catch-up-weight').value='80';
     expect(window.reviewCatchUpV78()).toBe(true);expect(window.confirmCatchUpV78()).toBe(false);
     expect(JSON.stringify(window.STATE)).toBe(before);expect(document.getElementById('modal').style.display).toBe('flex');
-    expect(document.activeElement).toBe(document.getElementById('v78-catch-up-error'));expect(document.body.textContent).toContain('these inputs are unchanged');
+    expect(document.activeElement).toBe(document.getElementById('v78-catch-up-error'));expect(document.body.textContent).toContain('selected durable data is unchanged');
     expect(window.editCatchUpV78()).toBe(true);expect(document.getElementById('v78-catch-up-date').value).toBe('2026-11-22');expect(document.getElementById('v78-catch-up-steps').value).toBe('8000');
   });
 });

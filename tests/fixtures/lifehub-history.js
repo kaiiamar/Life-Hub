@@ -1,6 +1,9 @@
 // Neutral shapes derived from release history. No production values are included.
 export const HISTORY_COMMITS={v69:'02a31f3',v74:'dc427c9',v75:'7228439',v76:'096a0ab',v77:'9454d9f'};
 const CURRENT_SPLIT_MARKERS=['__lifeHubV75','__lifeHubV76','__dailyBasicsV1','__winterArcHabitIntegrationV2','__mondayWeeksV1','__habitIntegrationsV1','__bodyCompositionPlanV4','__rehabHabitV1','__injuryReentryV1','__challenge75V1','__challenge75NameV1','__winterArcV1','__runHabitRetiredV1','__tasksMigrated','__plannerMigrated'];
+export const RETIRED_BOOLEAN_MARKERS_V1=Object.freeze(['__trainingMigrated','__hmBlockSeeded','__hmBlockV2','__hmBlock5wkV3']);
+export function retiredBooleanMarkerRecord(id,schemaVersion){return {id:id,value:{data:true,deleted:false,revision:1,schemaVersion:schemaVersion===undefined?(id==='__hmBlock5wkV3'?3:2):schemaVersion,updatedAt:'2026-11-26T12:00:00.000Z',updatedBy:'synthetic-client'}}}
+export function retiredBooleanMarkerRecords(schemaVersion){return RETIRED_BOOLEAN_MARKERS_V1.map(function(id){return retiredBooleanMarkerRecord(id,schemaVersion)})}
 
 function clone(value){return JSON.parse(JSON.stringify(value))}
 function base(){return {
