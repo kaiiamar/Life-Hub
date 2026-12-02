@@ -28,6 +28,38 @@ export function rootPayloadFixtures(){
     journalV79:{version:2,generation:1,commitId:'synthetic-commit-1234',state:clone(state),metadata:clone(metadata),queue:queue,conflicts:conflicts,recovery:{domainSnapshotLoaded:true,bootstrapCloudReadFailed:false,bootstrapDirtyDomains:{},lastCloudUpdatedAt:null}}
   }
 }
+export function rootShapeDiagnosticFixtures(){
+  const payloads=rootPayloadFixtures();return [
+    {name:'not-applicable',diagnosticOnly:true,expected:'not-applicable'},
+    {name:'absent',root:{},expected:'absent'},
+    {name:'null',root:{state:null},expected:'null'},
+    {name:'plain object state',root:{state:clone(payloads.plain)},expected:'plain-object-state'},
+    {name:'JSON string state',root:{state:payloads.string},expected:'json-string-state'},
+    {name:'backup envelope',root:{state:clone(payloads.backupV1)},expected:'backup-envelope'},
+    {name:'journal envelope',root:{state:clone(payloads.journalV79)},expected:'journal-envelope'},
+    {name:'nested state wrapper',root:{state:{version:3,state:{privateFixture:'never-emit'}}},expected:'nested-state-wrapper'},
+    {name:'array',root:{state:[]},expected:'array'},
+    {name:'scalar string',root:{state:'private-fixture-string'},expected:'scalar-string'},
+    {name:'scalar number',root:{state:42},expected:'scalar-number'},
+    {name:'scalar boolean',root:{state:true},expected:'scalar-boolean'},
+    {name:'scalar other',root:{state:undefined},expected:'scalar-other'},
+    {name:'Firestore map wrapper',root:{state:{mapValue:{fields:{privateFixture:{stringValue:'never-emit'}}}}},expected:'firestore-map-wrapper-known'},
+    {name:'unsupported object',root:{state:new Date('2026-11-26T12:00:00.000Z')},expected:'unsupported-object'}
+  ]
+}
+export function splitProofFixtureCases(){return [
+  {expected:'split-metadata-missing',mutate:function(value){delete value.root.domainStorage}},
+  {expected:'split-protocol-version-unsupported',mutate:function(value){value.root.schemaVersion=7}},
+  {expected:'split-generation-incoherent',domain:'goals',mutate:function(value){value.records.push(clone(value.records[0]))}},
+  {expected:'core-domain-missing',domain:'goals',mutate:function(value){value.records=value.records.filter(function(record){return record.id!=='goals'})}},
+  {expected:'revision-metadata-missing',domain:'goals',mutate:function(value){delete value.records.find(function(record){return record.id==='goals'}).value.revision}},
+  {expected:'existence-metadata-mismatch',domain:'goals',setup:'exists-false'},
+  {expected:'domain-envelope-invalid',domain:'goals',mutate:function(value){value.records.find(function(record){return record.id==='goals'}).value.schemaVersion=9}},
+  {expected:'domain-value-invalid',domain:'habits',mutate:function(value){value.records.find(function(record){return record.id==='habits'}).value.data=[{privateFixture:'never-emit'}]}},
+  {expected:'composed-state-invalid',mutate:function(value){value.records.find(function(record){return record.id==='debtPayments'}).value.data=[{id:'payment-synthetic',version:2,type:'payment',debtId:'missing-synthetic',amount:1,amountPence:100,date:'2026-11-20',note:''}]}},
+  {expected:'local-durable-save-failed',setup:'durable-save-failure'},
+  {expected:'authority-proof-passed'}
+]}
 export function authoritativeSplitFixture(){const records=splitFixture('v77'),present=new Set(records.map(function(record){return record.id}));CURRENT_SPLIT_MARKERS.forEach(function(id){if(!present.has(id))records.push({id:id,value:{data:true,deleted:false,revision:1,schemaVersion:8,updatedAt:'2026-11-26T12:00:00.000Z',updatedBy:'synthetic-client'}})});return {root:{domainStorage:true,schemaVersion:8,updatedAt:'2026-11-26T12:00:00.000Z',updatedBy:'synthetic-client'},records:records}}
 export function storageEvidenceFixture(){const state=historyFixture('v77');state.goals=[{id:'goal-neutral',version:2,type:'annual',title:'Neutral goal',year:2026,status:'On track',success:'Complete',primary:true}];state.reminders=[{id:'reminder-neutral',label:'Neutral reminder',emoji:'',message:'Neutral reminder',enabled:true,schedule:{type:'daily',time:'09:00'}}];for(let i=0;i<120;i++){const date=new Date(Date.UTC(2026,10,2+i)).toISOString().slice(0,10);state.journal[date]={text:'Neutral journal entry '+String(i+1)};state.water[date]=6+(i%4);state.dailyCheckIns[date]={date:date,hipPain:i%5,sleepHours:8};if(date>='2026-11-23'&&i%7===0)state.dailyCheckIns[date].plannedWorkoutCompleted=true;state.gratitude.push({id:'gratitude-'+String(i+1),date:date,gratitude:'Neutral gratitude entry '+String(i+1)})}return clone(state)}
 export function completeStorageEvidenceFixture(window){const state=storageEvidenceFixture();window.STATE=state;const r1=window.buildTrainingSession('2026-11-03');if(r1)state.trainingSessions[r1.id]=clone(r1);const FixedDate=window.Date,fixtureNow=new FixedDate('2026-11-16T12:00:00');window.Date=class extends FixedDate{constructor(...args){super(...(args.length?args:[fixtureNow.getTime()]))}static now(){return fixtureNow.getTime()}};try{const r2=window.buildTrainingSession('2026-11-16');if(r2)state.trainingSessions[r2.id]=clone(r2)}finally{window.Date=FixedDate}return clone(state)}

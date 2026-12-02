@@ -7,7 +7,6 @@ var db = null, auth = null, syncDoc = null, _syncTimeout = null, _firebaseReady 
 // Revisioned domain sync, offline queuing and conflicts live in persistence.js.
 var _authUser = null, _lastCloudUpdatedAt = null, _bootCb = null, _bootDone = false;
 var _authPersistenceReady=Promise.resolve(false),_authPersistenceError=null;
-function _stateErrorCode(error){var code=error&&error.code?String(error.code):'unknown';return code.replace(/[^A-Za-z0-9_\/-]/g,'').slice(0,80)||'unknown'}
 
 function setSyncStatus(s){var el=document.getElementById('sync-status');if(!el)return;var m={saving:{text:'Syncing changes',color:'var(--amber)'},retrying:{text:'Waiting to retry',color:'var(--amber)'},queued:{text:'Queued offline',color:'var(--amber)'},saved:{text:'',color:'transparent'},conflict:{text:'Review sync',color:'var(--accent)'},storage:{text:'Storage needs attention',color:'var(--amber)'},auth:{text:'Sign in required',color:'var(--amber)'},authPersistence:{text:'Session storage limited',color:'var(--amber)'},rules:{text:'Sync permission blocked',color:'var(--clay)'},data:{text:'Sync data needs attention',color:'var(--clay)'},error:{text:'Sync needs attention',color:'var(--text3)'},idle:{text:'',color:'transparent'}};var x=m[s]||m.idle;el.textContent=x.text;el.style.color=x.color;el.setAttribute('aria-live','polite')}
 
@@ -20,7 +19,7 @@ function configureLifeHubAuthPersistence(){
     return true;
   }).catch(function(error){
     _authPersistenceError=error||new Error('Auth persistence unavailable');
-    console.warn('Firebase auth persistence is unavailable: '+_stateErrorCode(error));
+    console.warn('Firebase auth persistence is unavailable.');
     setSyncStatus('authPersistence');
     if(typeof handleLifeHubAuthPersistenceResult==='function')handleLifeHubAuthPersistenceResult(_authPersistenceError);
     return false;
@@ -36,7 +35,7 @@ try{
   syncDoc=db.collection('users').doc('kai');
   _firebaseReady=true;
   configureLifeHubAuthPersistence();
-}catch(e){console.warn('Firebase init failed: '+_stateErrorCode(e));setSyncStatus('error')}
+}catch(e){console.warn('Firebase init failed.');setSyncStatus('error')}
 
 var LIFEHUB_JOURNAL_HEAD_KEY='lifehub_journal_head_v2';
 var LIFEHUB_JOURNAL_PREVIOUS_HEAD_KEY='lifehub_journal_previous_head_v2';
@@ -124,7 +123,7 @@ function _ensureSignedIn(cb){
         _showSignIn();
       }
     },function(error){
-      console.warn('Firebase auth state could not be read: '+_stateErrorCode(error));
+      console.warn('Firebase auth state could not be read.');
       if(typeof handleLifeHubSyncAuthState==='function')handleLifeHubSyncAuthState(null,error);
       _showSignIn();
     });
