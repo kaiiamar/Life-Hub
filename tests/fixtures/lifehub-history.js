@@ -1,5 +1,11 @@
 // Neutral shapes derived from release history. No production values are included.
 export const HISTORY_COMMITS={v69:'02a31f3',v74:'dc427c9',v75:'7228439',v76:'096a0ab',v77:'9454d9f'};
+export const SAVINGS_GOAL_HISTORY_COMMITS=Object.freeze({first:'eb6575ac',monthly:'14adf217',deposits:'363c9048',canonical:'096a0ab'});
+export const SAVINGS_GOAL_HISTORY=Object.freeze({
+  first:Object.freeze({id:'saving-history-one',name:'Neutral reserve',target:0.01,current:0,priority:'High',icon:'★',deadline:'2027-01-01',note:'Neutral note',color:'#34d399'}),
+  monthly:Object.freeze({id:'saving-history-two',name:'Neutral purchase',target:999999.99,current:12.34,monthlyContribution:0,priority:'Medium',icon:'○',deadline:'',note:'',color:'#a0522d'})
+});
+export const SAVINGS_GOAL_SPLIT_SCHEMAS=Object.freeze([2,3,4,5,6,7,8]);
 const CURRENT_SPLIT_MARKERS=['__lifeHubV75','__lifeHubV76','__dailyBasicsV1','__winterArcHabitIntegrationV2','__mondayWeeksV1','__habitIntegrationsV1','__bodyCompositionPlanV4','__rehabHabitV1','__injuryReentryV1','__challenge75V1','__challenge75NameV1','__winterArcV1','__runHabitRetiredV1','__tasksMigrated','__plannerMigrated'];
 export const RETIRED_BOOLEAN_MARKERS_V1=Object.freeze(['__trainingMigrated','__hmBlockSeeded','__hmBlockV2','__hmBlock5wkV3']);
 export const HISTORICAL_DOMAIN_IDS_V1=Object.freeze(['gymTemplates','health','heightM','projects','roadmapAdded','roadmapDueDates','roadmapEdits','roadmapHidden','roadmapMoved','weeklyIntentionsLegacy','weeklyPlan','weightGoal']);
@@ -26,6 +32,8 @@ export function retiredBooleanMarkerRecord(id,schemaVersion){return {id:id,value
 export function retiredBooleanMarkerRecords(schemaVersion){return RETIRED_BOOLEAN_MARKERS_V1.map(function(id){return retiredBooleanMarkerRecord(id,schemaVersion)})}
 
 function clone(value){return JSON.parse(JSON.stringify(value))}
+export function historicalSavingsGoals(count=8,generation='mixed'){return Array.from({length:count},function(_,index){const source=generation==='first'?SAVINGS_GOAL_HISTORY.first:generation==='monthly'?SAVINGS_GOAL_HISTORY.monthly:index%2===0?SAVINGS_GOAL_HISTORY.first:SAVINGS_GOAL_HISTORY.monthly,row=clone(source);row.id='saving-history-'+String(index+1);row.name='Neutral goal '+String(index+1);if(index===2){row.target=1234.56;row.current=78.9}if(index===3&&Object.prototype.hasOwnProperty.call(row,'monthlyContribution'))row.monthlyContribution=25.5;return row})}
+export function mixedSavingsSplitFixture(schemaVersion=8,count=8,generation='first'){const value=authoritativeSplitFixture(),record=value.records.find(function(item){return item.id==='savingsGoals'});record.value.data=historicalSavingsGoals(count,generation);record.value.schemaVersion=schemaVersion;value.records.find(function(item){return item.id==='savingsDeposits'}).value.data=[];value.root.state=jsonStringRootFixture('known-adapter-invalid');return value}
 function base(){return {
   goals:[{id:'legacy-goal',name:'Neutral goal',cat:'Personal',progress:10}],habits:[],workouts:[{id:'workout-one',date:'2026-10-20',type:'Walking',name:'Neutral walk'}],prs:{},income:[],expenses:[],accounts:[],
   debts:[{id:'debt-one',name:'Neutral card',balance:0,startingBalance:0,monthlyTarget:0}],savingsGoals:[{id:'saving-one',name:'Neutral fund',target:100,current:0,monthlyContribution:0}],
