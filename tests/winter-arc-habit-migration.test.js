@@ -81,7 +81,7 @@ describe('Winter Arc Habit integration migration',function(){
     state.__winterArcHabitIntegrationV2=true;
     const migrated=window.validateLifeHubState(clone(window,state),{importMode:false});
     expect(migrated.ok).toBe(false);
-    expect(migrated.errors.join(' ')).toContain('habitIds.steps');
+    expect(migrated.errors.join(' ')).toContain('habitIds.{key}');
   });
 
   it('rolls back all data and the version flag when persistence fails',function(){

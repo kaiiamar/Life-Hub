@@ -83,7 +83,7 @@ export function splitProofFixtureCases(){return [
   {expected:'existence-metadata-mismatch',domain:'goals',setup:'exists-false'},
   {expected:'domain-envelope-invalid',domain:'goals',mutate:function(value){value.records.find(function(record){return record.id==='goals'}).value.schemaVersion=9}},
   {expected:'domain-value-invalid',domain:'habits',mutate:function(value){value.records.find(function(record){return record.id==='habits'}).value.data=[{privateFixture:'never-emit'}]}},
-  {expected:'composed-state-invalid',mutate:function(value){value.records.find(function(record){return record.id==='debtPayments'}).value.data=[{id:'payment-synthetic',version:2,type:'payment',debtId:'missing-synthetic',amount:1,amountPence:100,date:'2026-11-20',note:''}]}},
+  {expected:'composed-state-invalid',domain:'debtPayments',stage:'current-validation',fieldTemplate:'state.debtPayments.{index}.debtId',ruleCode:'invalid-reference',errorCount:2,mutate:function(value){value.records.find(function(record){return record.id==='debtPayments'}).value.data=[{id:'payment-synthetic',version:2,type:'payment',debtId:'missing-synthetic',amount:1,amountPence:100,date:'2026-11-20',note:''}]}},
   {expected:'local-durable-save-failed',setup:'durable-save-failure'},
   {expected:'authority-proof-passed'}
 ]}
