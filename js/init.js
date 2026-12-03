@@ -607,12 +607,9 @@ loadFromCloud(function(){
       if(s.source!=='manual')go.startProgress=s.progress||go.progress||go.target*2;
     }
   });
-  // Clean up dormant data left over from removed features
-  if(STATE.gymTemplates)delete STATE.gymTemplates;
-  if(STATE.projects)delete STATE.projects;
+  // Initialise current retained data without deleting or seeding retired domains.
   if(!STATE.reviews.quarterly)STATE.reviews.quarterly={};
   if(!STATE.roadmapChecklist)STATE.roadmapChecklist={};
-  if(!STATE.roadmapDueDates)STATE.roadmapDueDates={};
   finishDataBootstrap();
   try{nav(typeof initialLifeHubRoute==='function'?initialLifeHubRoute():'dashboard')}catch(e){console.error('Render error:',e)}
   try{updateAppBadge()}catch(e){}

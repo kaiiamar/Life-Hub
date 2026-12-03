@@ -2,10 +2,26 @@
 // REVISIONED DOMAIN PERSISTENCE
 // ============================================================
 var LIFEHUB_SCHEMA_VERSION=8;
-var LIFEHUB_RELEASE='v83';
+var LIFEHUB_RELEASE='v84';
 var LIFEHUB_RETIRED_BOOLEAN_MARKERS_V1=Object.freeze({__trainingMigrated:true,__hmBlockSeeded:true,__hmBlockV2:true,__hmBlock5wkV3:true});
 var LIFEHUB_RETIRED_MARKER_FIELDS_V1=Object.freeze(['data','deleted','revision','schemaVersion','updatedAt','updatedBy']);
+var LIFEHUB_HISTORICAL_DOMAIN_FIELDS_V1=Object.freeze(['data','deleted','revision','schemaVersion','updatedAt','updatedBy']);
+var LIFEHUB_HISTORICAL_DOMAIN_ADAPTERS_V1=Object.freeze({
+  gymTemplates:Object.freeze({firstSchema:2,lastSchema:8,valueClass:'retired-array',diagnosticClass:'historical-retired-array',validate:_historicalRetiredArrayV1}),
+  health:Object.freeze({firstSchema:2,lastSchema:8,valueClass:'retired-map',diagnosticClass:'historical-retired-map',validate:_historicalHealthMapV1}),
+  heightM:Object.freeze({firstSchema:2,lastSchema:8,valueClass:'profile-scalar',diagnosticClass:'historical-profile-scalar',validate:_historicalHeightMV1}),
+  projects:Object.freeze({firstSchema:2,lastSchema:8,valueClass:'retired-array',diagnosticClass:'historical-retired-array',validate:_historicalRetiredArrayV1}),
+  roadmapAdded:Object.freeze({firstSchema:2,lastSchema:8,valueClass:'retired-array',diagnosticClass:'historical-retired-array',validate:_historicalRetiredArrayV1}),
+  roadmapDueDates:Object.freeze({firstSchema:2,lastSchema:8,valueClass:'preservation-map',diagnosticClass:'historical-preservation-map',validate:_historicalRoadmapDueDatesV1}),
+  roadmapEdits:Object.freeze({firstSchema:2,lastSchema:8,valueClass:'preservation-map',diagnosticClass:'historical-preservation-map',validate:_historicalRoadmapEditsV1}),
+  roadmapHidden:Object.freeze({firstSchema:2,lastSchema:8,valueClass:'preservation-map',diagnosticClass:'historical-preservation-map',validate:_historicalRoadmapHiddenV1}),
+  roadmapMoved:Object.freeze({firstSchema:2,lastSchema:8,valueClass:'preservation-map',diagnosticClass:'historical-preservation-map',validate:_historicalRoadmapMovedV1}),
+  weeklyIntentionsLegacy:Object.freeze({firstSchema:3,lastSchema:8,valueClass:'preservation-map',diagnosticClass:'historical-preservation-map',validate:_historicalWeeklyIntentionsLegacyV1}),
+  weeklyPlan:Object.freeze({firstSchema:2,lastSchema:8,valueClass:'retired-array',diagnosticClass:'historical-retired-array',validate:_historicalRetiredArrayV1}),
+  weightGoal:Object.freeze({firstSchema:2,lastSchema:8,valueClass:'profile-scalar',diagnosticClass:'historical-profile-scalar',validate:_historicalWeightGoalV1})
+});
 function _retiredBooleanMarkerV1(domain){return LIFEHUB_RETIRED_BOOLEAN_MARKERS_V1[domain]===true}
+function _historicalDomainAdapterV1(domain){return domain&&Object.prototype.hasOwnProperty.call(LIFEHUB_HISTORICAL_DOMAIN_ADAPTERS_V1,domain)?LIFEHUB_HISTORICAL_DOMAIN_ADAPTERS_V1[domain]:null}
 var LIFEHUB_DIAGNOSTIC_ROOT_SHAPES=Object.freeze(['not-applicable','absent','null','plain-object-state','json-string-state','backup-envelope','journal-envelope','nested-state-wrapper','array','scalar-string','scalar-number','scalar-boolean','scalar-other','firestore-map-wrapper-known','unsupported-object']);
 var LIFEHUB_DIAGNOSTIC_SPLIT_PROOFS=Object.freeze(['not-applicable','not-run','root-payload-rejected','split-metadata-missing','split-protocol-version-unsupported','split-generation-incoherent','core-domain-missing','revision-metadata-missing','existence-metadata-mismatch','unknown-domain-id','raw-document-not-object','document-clone-failed','extra-envelope-field','invalid-envelope-metadata','domain-envelope-invalid','domain-value-invalid','composed-state-invalid','local-durable-save-failed','authority-proof-passed']);
 var LIFEHUB_DIAGNOSTIC_AUTHORITIES=Object.freeze(['not-applicable','known-root-adapter','validated-split-domains','blocked-before-authority','local-only-fallback']);
@@ -13,7 +29,7 @@ var LIFEHUB_DIAGNOSTIC_CODES=Object.freeze(['unknown','firebase-unavailable','lo
 var LIFEHUB_DIAGNOSTIC_OPERATIONS=Object.freeze(['sync','bootstrap','read','write','auth','auth-persistence','cross-tab','import','conflict']);
 var LIFEHUB_DIAGNOSTIC_STAGES=Object.freeze(['not-applicable','root-metadata','root-adapter','split-metadata','domain-envelope','domain-validation','composed-state','journal','parse','shape','envelope','current-validation','compatibility','migration','validation']);
 var LIFEHUB_DIAGNOSTIC_REASONS=Object.freeze(['not-applicable','Root metadata does not match the supported shape.','Stored data does not match the supported shape.','unsupported-json-state','known-adapter-invalid','durable-save-failed']);
-var LIFEHUB_DIAGNOSTIC_DOMAINS=Object.freeze(['none','goals','habits','workouts','prs','income','expenses','accounts','debts','savingsGoals','metrics','weeklyPlans','reviews','dailyPriorities','trainingEvents','challenges','trainingSessions','dailyCheckIns','reading','cycle','weeklyCheckIns','journal','mood','dailyHighlights','skincare','tasks','relationships','gratitude','wishlist','watchlist','roadmapChecklist','debtPayments','debtCharges','plannedPayments','savingsDeposits','savingsWithdrawals','reminders','water','waterSettings','commitments','netWorthSnapshots','sweep','companion','trainingPlan','weeklyIntention','weeklyIntentions','paydayCheckIns','routine','study','movementOverrides','legacy-training-marker','__lifeHubV75','__lifeHubV76','__dailyBasicsV1','__winterArcHabitIntegrationV2','__mondayWeeksV1','__habitIntegrationsV1','__bodyCompositionPlanV4','__rehabHabitV1','__injuryReentryV1','__challenge75V1','__challenge75NameV1','__winterArcV1','__runHabitRetiredV1','__tasksMigrated','__plannerMigrated']);
+var LIFEHUB_DIAGNOSTIC_DOMAINS=Object.freeze(['none','goals','habits','workouts','prs','income','expenses','accounts','debts','savingsGoals','metrics','weeklyPlans','reviews','dailyPriorities','trainingEvents','challenges','trainingSessions','dailyCheckIns','reading','cycle','weeklyCheckIns','journal','mood','dailyHighlights','skincare','tasks','relationships','gratitude','wishlist','watchlist','roadmapChecklist','debtPayments','debtCharges','plannedPayments','savingsDeposits','savingsWithdrawals','reminders','water','waterSettings','commitments','netWorthSnapshots','sweep','companion','trainingPlan','weeklyIntention','weeklyIntentions','paydayCheckIns','routine','study','movementOverrides','legacy-training-marker','historical-tombstone','historical-retired-array','historical-retired-map','historical-preservation-map','historical-profile-scalar','__lifeHubV75','__lifeHubV76','__dailyBasicsV1','__winterArcHabitIntegrationV2','__mondayWeeksV1','__habitIntegrationsV1','__bodyCompositionPlanV4','__rehabHabitV1','__injuryReentryV1','__challenge75V1','__challenge75NameV1','__winterArcV1','__runHabitRetiredV1','__tasksMigrated','__plannerMigrated']);
 var LIFEHUB_QUEUE_KEY='lifehub_sync_queue_v2';
 var LIFEHUB_CONFLICT_KEY='lifehub_sync_conflicts_v2';
 var LIFEHUB_META_KEY='lifehub_local_meta_v2';
@@ -72,6 +88,43 @@ function _validDateKey(value){
   var parts=value.split('-'),date=new Date(+parts[0],+parts[1]-1,+parts[2]);
   return date.getFullYear()===+parts[0]&&date.getMonth()===+parts[1]-1&&date.getDate()===+parts[2];
 }
+function _historicalSafeTreeV1(value){
+  var nodes=0,stringBytes=0,ok=true,seen=typeof WeakSet==='function'?new WeakSet():null,dangerous=Object.create(null);dangerous.__proto__=true;dangerous.prototype=true;dangerous.constructor=true;
+  function walk(item,depth){
+    if(!ok)return;nodes++;if(nodes>100000||depth>24){ok=false;return}
+    if(item===null||typeof item==='boolean')return;
+    if(typeof item==='number'){if(!Number.isFinite(item))ok=false;return}
+    if(typeof item==='string'){stringBytes+=_byteLength(item);if(item.length>250000||/^data:image\//i.test(item)||/data-lifehub-(?:click|change|input|keydown)\s*=/i.test(item)||/(<\s*script\b|<\s*(iframe|object|embed)\b|javascript\s*:|on[a-z]+\s*=)/i.test(item))ok=false;return}
+    if(typeof item!=='object'){ok=false;return}
+    if(seen){if(seen.has(item)){ok=false;return}seen.add(item)}
+    if(Array.isArray(item)){if(item.length>25000){ok=false;return}for(var i=0;i<item.length;i++)walk(item[i],depth+1);return}
+    var proto=Object.getPrototypeOf(item);if(proto!==Object.prototype&&proto!==null){ok=false;return}
+    var keys=Object.keys(item);if(keys.length>10000){ok=false;return}keys.forEach(function(key){if(dangerous[key]||key.length>250000)ok=false;else walk(item[key],depth+1)})
+  }
+  walk(value,0);if(!ok||stringBytes>LIFEHUB_MAX_STATE_BYTES)return false;
+  try{if(_byteLength(value)>LIFEHUB_MAX_DOMAIN_BYTES)return false;_clone(value)}catch(e){return false}
+  return true;
+}
+function _historicalRetiredArrayV1(value){return Array.isArray(value)&&value.every(_isPlainRecord)&&_historicalSafeTreeV1(value)}
+function _historicalHealthMapV1(value){
+  if(!_isPlainRecord(value)||!_journalHasOnly(value,['lastSync','steps']))return false;
+  if(value.lastSync!==undefined&&!_validJournalTimestamp(value.lastSync,false))return false;
+  if(value.steps!==undefined&&(!_isPlainRecord(value.steps)||!Object.keys(value.steps).every(function(key){return _validDateKey(key)&&Number.isInteger(value.steps[key])&&value.steps[key]>=0&&value.steps[key]<=200000})))return false;
+  return _historicalSafeTreeV1(value);
+}
+function _historicalRoadmapKeyV1(value){return typeof value==='string'&&/^[A-Za-z]{3}\d{2}_\d+_\d+$/.test(value)}
+function _historicalRoadmapMonthV1(value){return typeof value==='string'&&/^[A-Za-z]{3}\d{2}$/.test(value)}
+function _historicalRoadmapDueDatesV1(value){return _isPlainRecord(value)&&Object.keys(value).every(function(key){return _historicalRoadmapKeyV1(key)&&_validDateKey(value[key])})&&_historicalSafeTreeV1(value)}
+function _historicalRoadmapEditsV1(value){return _isPlainRecord(value)&&Object.keys(value).every(function(key){var item=value[key];return _historicalRoadmapKeyV1(key)&&_isPlainRecord(item)&&_journalHasOnly(item,['text','note'])&&typeof item.text==='string'&&item.text.trim().length>0&&typeof item.note==='string'})&&_historicalSafeTreeV1(value)}
+function _historicalRoadmapHiddenV1(value){return _isPlainRecord(value)&&Object.keys(value).every(function(key){return _historicalRoadmapKeyV1(key)&&typeof value[key]==='boolean'})&&_historicalSafeTreeV1(value)}
+function _historicalRoadmapMovedV1(value){return _isPlainRecord(value)&&Object.keys(value).every(function(key){return _historicalRoadmapKeyV1(key)&&_historicalRoadmapMonthV1(value[key])})&&_historicalSafeTreeV1(value)}
+function _historicalWeeklyIntentionsLegacyV1(value){
+  if(!_isPlainRecord(value))return false;
+  var valid=Object.keys(value).every(function(key){var item=value[key];if(!_isPlainRecord(item))return false;var intention=_journalHasOnly(item,['weekKey','text'])&&_validDateKey(item.weekKey)&&typeof item.text==='string';var runDays=_journalHasOnly(item,['easy','quality','long'])&&['easy','quality','long'].every(function(name){return Number.isInteger(item[name])&&item[name]>=0&&item[name]<=6});return intention||runDays});
+  return valid&&_historicalSafeTreeV1(value);
+}
+function _historicalHeightMV1(value){return typeof value==='number'&&Number.isFinite(value)&&value>=1.2&&value<=2.3}
+function _historicalWeightGoalV1(value){return typeof value==='number'&&Number.isFinite(value)&&value>=30&&value<=300}
 var LIFEHUB_HABIT_INTEGRATIONS={
   'lifehub.steps.8000':true,
   'lifehub.steps.10000':true,
@@ -409,6 +462,7 @@ function validateLifeHubState(state,options){
   if(!state||typeof state!=='object'||Array.isArray(state))errors.push('state: must be an object');
   else{
     Object.keys(state).forEach(function(key){if(!_validDomainName(key))add('state.'+key,'invalid domain name')});
+    Object.keys(LIFEHUB_HISTORICAL_DOMAIN_ADAPTERS_V1).forEach(function(key){if(Object.prototype.hasOwnProperty.call(state,key)&&!LIFEHUB_HISTORICAL_DOMAIN_ADAPTERS_V1[key].validate(state[key]))add('state.'+key,'does not match its historical compatibility shape')});
     Object.keys(optionalTypeRules).forEach(function(key){if(state[key]!==undefined&&!_isPlainRecord(state[key]))add('state.'+key,'expected object')});Object.keys(typeRules).forEach(function(key){if(state[key]===undefined){if(options.requireCore)add('state.'+key,'required data area is missing');return}var expected=typeRules[key];var actual=Array.isArray(state[key])?'array':(state[key]===null?'null':typeof state[key]);if(actual!==expected)add('state.'+key,'expected '+expected)});
     if(!options.envelopeOnly){
       _validateHabitRecords(state.habits,add,state);
@@ -449,7 +503,7 @@ function _hideTrustNotice(){var el=document.getElementById('lifehub-data-notice'
 function _fixedValue(value,allowed,fallback){return typeof value==='string'&&allowed.indexOf(value)!==-1?value:fallback}
 function _cloudBehaviorCode(error){var source=error&&error.error?error.error:error;return (source&&source.code?String(source.code).toLowerCase():'unknown').replace(/^firestore\//,'')}
 function _safeCloudCode(error){return _fixedValue(_cloudBehaviorCode(error),LIFEHUB_DIAGNOSTIC_CODES,'unknown')}
-function _knownDataDomain(domain){return !!(domain&&_validDomainName(domain)&&((DEFAULT_STATE&&Object.prototype.hasOwnProperty.call(DEFAULT_STATE,domain))||(/^__[A-Za-z0-9]+V\d+$/.test(domain)&&typeof STATE!=='undefined'&&typeof STATE[domain]==='boolean')||_retiredBooleanMarkerV1(domain)))}
+function _knownDataDomain(domain){return !!(domain&&_validDomainName(domain)&&((DEFAULT_STATE&&Object.prototype.hasOwnProperty.call(DEFAULT_STATE,domain))||(/^__[A-Za-z0-9]+V\d+$/.test(domain)&&typeof STATE!=='undefined'&&typeof STATE[domain]==='boolean')||_retiredBooleanMarkerV1(domain)||_historicalDomainAdapterV1(domain)))}
 function _diagnosticDomain(domain){return typeof domain==='string'&&LIFEHUB_DIAGNOSTIC_DOMAINS.indexOf(domain)!==-1?domain:'none'}
 function _diagnosticField(field,stage){if(typeof field!=='string')return 'state';var location=_safeValidationLocation(field+': diagnostic',stage||'validation');return location.domain&&_diagnosticDomain(location.domain)!=='none'?location.field:'state'}
 function _diagnosticMeta(value){
@@ -460,7 +514,7 @@ function _applyDiagnosticMeta(issue,value){var meta=_diagnosticMeta(value);issue
 function _safeSyncLog(error,operation,options){var issue=_classifyCloudError(error,operation,options);return ['sync',issue.code,issue.operation,issue.diagnosticDomain,issue.stage,issue.field,issue.splitProof,issue.authority].join(' | ')}
 function _classifyCloudError(error,operation,options){
   options=options||{};var behaviorCode=_cloudBehaviorCode(error),code=_safeCloudCode(error);var offline=typeof navigator!=='undefined'&&navigator.onLine===false;var category='unknown';
-  var safe=error&&error.safeIssue&&typeof error.safeIssue==='object'?error.safeIssue:{};var requestedDomain=options.domain||safe.domain;var meta=_diagnosticMeta({rootShape:safe.rootShape||options.rootShape,splitProof:safe.splitProof||options.splitProof,diagnosticDomain:safe.diagnosticDomain||safe.domain||options.diagnosticDomain||requestedDomain,authority:safe.authority||options.authority,stage:safe.stage,field:safe.field,reason:safe.reason});
+  var safe=error&&error.safeIssue&&typeof error.safeIssue==='object'?error.safeIssue:{};var requestedDomain=options.domain||safe.domain,requestedHistorical=_historicalDomainAdapterV1(requestedDomain);var meta=_diagnosticMeta({rootShape:safe.rootShape||options.rootShape,splitProof:safe.splitProof||options.splitProof,diagnosticDomain:safe.diagnosticDomain||safe.domain||options.diagnosticDomain||(requestedHistorical&&requestedHistorical.diagnosticClass)||requestedDomain,authority:safe.authority||options.authority,stage:safe.stage,field:safe.field,reason:safe.reason});
   var rootDisposition=['known-legacy-root-migrated','legacy-root-ignored-after-split-validation','unsupported-root-blocked-incomplete-split','local-durable-save-failed'].indexOf(options.rootDisposition)!==-1?options.rootDisposition:null;
   operation=_fixedValue(operation,LIFEHUB_DIAGNOSTIC_OPERATIONS,'sync');
   if(operation==='auth-persistence')category='auth-persistence';
@@ -479,7 +533,7 @@ function _classifyCloudError(error,operation,options){
     unknown:{message:'Cloud sync needs attention. Your changes remain queued on this device.',guidance:'Retry once. If the issue continues, use the code below when reviewing Firebase configuration or logs.'}
   }[category];
   var isRootPrecondition=options.rootMetadata===true&&code==='failed-precondition'&&(operation==='read'||operation==='bootstrap');
-  return {category:category,code:code,operation:operation,domain:_knownDataDomain(requestedDomain)?requestedDomain:null,area:options.area==='Domain collection'?'Domain collection':options.rootMetadata===true?'Root metadata':null,stage:meta.stage,field:meta.field,reason:meta.reason,rootShape:meta.rootShape,splitProof:meta.splitProof,diagnosticDomain:meta.diagnosticDomain,authority:meta.authority,rootDisposition:rootDisposition,message:copy.message,guidance:copy.guidance,retryable:category==='network'||category==='auth-persistence'||category==='unknown'||isRootPrecondition,autoRetry:category==='network'||isRootPrecondition,rootMetadata:isRootPrecondition,occurredAt:new Date().toISOString()};
+  return {category:category,code:code,operation:operation,domain:_knownDataDomain(requestedDomain)&&!requestedHistorical?requestedDomain:null,area:options.area==='Domain collection'?'Domain collection':options.rootMetadata===true?'Root metadata':null,stage:meta.stage,field:meta.field,reason:meta.reason,rootShape:meta.rootShape,splitProof:meta.splitProof,diagnosticDomain:meta.diagnosticDomain,authority:meta.authority,rootDisposition:rootDisposition,message:copy.message,guidance:copy.guidance,retryable:category==='network'||category==='auth-persistence'||category==='unknown'||isRootPrecondition,autoRetry:category==='network'||isRootPrecondition,rootMetadata:isRootPrecondition,occurredAt:new Date().toISOString()};
 }
 function _issuePriority(issue){return {auth:6,rules:5,data:4,storage:4,'auth-persistence':3,unknown:2,network:1}[issue&&issue.category]||0}
 function _setCloudIssue(error,operation,options){
@@ -500,6 +554,7 @@ function _validJournalClientId(value){return typeof value==='string'&&value.leng
 function _validJournalDomainCandidate(state,domain,data,deleted){
   if(!_knownDataDomain(domain))return false;
   if(_retiredBooleanMarkerV1(domain))return deleted===false&&data===true;
+  var historical=_historicalDomainAdapterV1(domain);if(historical)return deleted?data===null:historical.validate(data)===true;
   if(deleted)return data===null;
   if(data===undefined)return false;
   if(domain==='habits')return validateHabitDomainData(data).ok;
@@ -1006,7 +1061,8 @@ function applyLifeHubStorageGeneration(headValue){
 function _safeValidationLocation(errorText,stage){
   var text=String(errorText||''),split=text.indexOf(':'),rawPath=(split===-1?'state':text.slice(0,split)).trim();
   var path=rawPath.replace(/\[\d+\]/g,'[]').replace(/[^A-Za-z0-9_$.[\]-]/g,'').slice(0,160),parts=path.split('.');
-  var domainName=parts[0]==='state'&&parts[1]?parts[1].replace(/\[\]$/,''):null,domain=_knownDataDomain(domainName)?domainName:null;
+  var domainName=parts[0]==='state'&&parts[1]?parts[1].replace(/\[\]$/,''):null,historical=_historicalDomainAdapterV1(domainName),domain=_knownDataDomain(domainName)?domainName:null;
+  if(historical)return {stage:String(stage||'validation').replace(/[^a-z0-9-]/gi,'').slice(0,40)||'validation',domain:historical.diagnosticClass,field:'state',reason:'Stored data does not match the supported shape.'};
   if(!domain)return {stage:String(stage||'validation').replace(/[^a-z0-9-]/gi,'').slice(0,40)||'validation',domain:null,field:'state',reason:'Stored data does not match the supported shape.'};
   var directMaps={dailyCheckIns:true,trainingSessions:true,weeklyCheckIns:true,paydayCheckIns:true,journal:true,mood:true,dailyHighlights:true,weeklyPlans:true,weeklyIntentions:true,water:true,challenges:true,roadmapChecklist:true,dailyPriorities:true};
   if(directMaps[domain]&&parts.length>2)parts[2]='{key}';
@@ -1139,7 +1195,7 @@ function _classifyFetchedRootState(root){
 function _parseLegacyState(root){var classified=_classifyRootState(root);if(classified.kind==='unsupported')throw _rootMetadataError(classified.disposition,classified.diagnostic);return classified.state}
 var LIFEHUB_SPLIT_CORE_DOMAINS=['goals','habits','workouts','prs','income','expenses','accounts','debts','savingsGoals','metrics','weeklyPlans','reviews','dailyPriorities','trainingEvents','challenges','trainingSessions','dailyCheckIns','reading','cycle','weeklyCheckIns','journal','mood','dailyHighlights','skincare','tasks','relationships','gratitude','wishlist','watchlist','roadmapChecklist','debtPayments','debtCharges','plannedPayments','savingsDeposits','savingsWithdrawals','reminders','water','waterSettings','commitments','netWorthSnapshots','sweep','companion','trainingPlan','weeklyIntention'];
 var LIFEHUB_SPLIT_MARKERS={__lifeHubV75:true,__lifeHubV76:true,__dailyBasicsV1:true,__winterArcHabitIntegrationV2:true,__mondayWeeksV1:true,__habitIntegrationsV1:true,__bodyCompositionPlanV4:true,__rehabHabitV1:true,__injuryReentryV1:true,__challenge75V1:true,__challenge75NameV1:true,__winterArcV1:true,__runHabitRetiredV1:true,__tasksMigrated:true,__plannerMigrated:true};
-function _knownSplitDomain(domain,data){return !!(domain&&(Object.prototype.hasOwnProperty.call(DEFAULT_STATE||{},domain)||LIFEHUB_SPLIT_CORE_DOMAINS.indexOf(domain)!==-1||LIFEHUB_SPLIT_MARKERS[domain]===true||_retiredBooleanMarkerV1(domain)))}
+function _knownSplitDomain(domain,data){return !!(domain&&(Object.prototype.hasOwnProperty.call(DEFAULT_STATE||{},domain)||LIFEHUB_SPLIT_CORE_DOMAINS.indexOf(domain)!==-1||LIFEHUB_SPLIT_MARKERS[domain]===true||_retiredBooleanMarkerV1(domain)||_historicalDomainAdapterV1(domain)))}
 function _retiredBooleanMarkerEnvelopeV1(record){
   if(!_journalHasOnly(record,LIFEHUB_RETIRED_MARKER_FIELDS_V1))return {ok:false,splitProof:'extra-envelope-field'};
   var hasData=Object.prototype.hasOwnProperty.call(record,'data');
@@ -1148,7 +1204,18 @@ function _retiredBooleanMarkerEnvelopeV1(record){
   if(record.updatedBy!==undefined&&!_validJournalClientId(record.updatedBy))return {ok:false,splitProof:'invalid-envelope-metadata'};
   return {ok:true,kind:'retired-boolean-marker-v1',diagnosticDomain:'legacy-training-marker'};
 }
+function _historicalDomainEnvelopeV1(domain,record){
+  var adapter=_historicalDomainAdapterV1(domain);if(!adapter)return {ok:false,splitProof:'invalid-envelope-metadata'};
+  if(!_journalHasOnly(record,LIFEHUB_HISTORICAL_DOMAIN_FIELDS_V1))return {ok:false,splitProof:'extra-envelope-field'};
+  var hasData=Object.prototype.hasOwnProperty.call(record,'data');
+  if(!hasData||typeof record.deleted!=='boolean'||!Number.isSafeInteger(record.revision)||record.revision<1||!Number.isSafeInteger(record.schemaVersion)||record.schemaVersion<adapter.firstSchema||record.schemaVersion>adapter.lastSchema)return {ok:false,splitProof:'invalid-envelope-metadata'};
+  if(record.deleted?record.data!==null:record.data===null||record.data===undefined)return {ok:false,splitProof:'invalid-envelope-metadata'};
+  if(record.updatedAt!==undefined&&!_timestampText(record.updatedAt))return {ok:false,splitProof:'invalid-envelope-metadata'};
+  if(record.updatedBy!==undefined&&!_validJournalClientId(record.updatedBy))return {ok:false,splitProof:'invalid-envelope-metadata'};
+  return {ok:true,kind:'historical-domain-adapter-v1',diagnosticDomain:record.deleted?'historical-tombstone':adapter.diagnosticClass};
+}
 function _validateSplitDomainData(domain,data){
+  var historical=_historicalDomainAdapterV1(domain);if(historical)return {ok:historical.validate(data)===true,issue:{stage:'domain-validation',domain:null,field:'state',reason:'Stored data does not match the supported shape.'}};
   if(LIFEHUB_SPLIT_MARKERS[domain]===true||_retiredBooleanMarkerV1(domain))return {ok:data===true,issue:{stage:'domain-validation',domain:domain,field:'state.'+domain,reason:'Stored data does not match the supported shape.'}};
   var partial={};partial[domain]=_clone(data);var envelope=validateLifeHubState(partial,{importMode:false,requireCore:false,envelopeOnly:true,strictCurrent:true});
   if(!envelope.ok)return {ok:false,issue:_safeValidationLocation(envelope.errors[0],'domain-validation')};
@@ -1165,7 +1232,7 @@ function _composeAuthoritativeSplit(root,query,rootDiagnostic){
   if(root.schemaVersion!==LIFEHUB_SCHEMA_VERSION)throw _splitProofError('split-protocol-version-unsupported',diagnostic,'none');
   var split={},revisions={},exists={},seen=Object.create(null),records=[];
   try{query.forEach(function(doc){
-    var domain=String(doc.id),retired=_retiredBooleanMarkerV1(domain),safeDomain=retired?'legacy-training-marker':_diagnosticDomain(domain);
+    var domain=String(doc.id),retired=_retiredBooleanMarkerV1(domain),historical=_historicalDomainAdapterV1(domain),safeDomain=retired?'legacy-training-marker':historical?historical.diagnosticClass:_diagnosticDomain(domain);
     if(!_validDomainName(domain)||!_knownSplitDomain(domain))throw _splitProofError('unknown-domain-id',diagnostic,'none',{stage:'domain-envelope'});
     var raw;try{raw=doc.data()}catch(e){throw _splitProofError('document-clone-failed',diagnostic,safeDomain,{stage:'domain-envelope'})}
     if(!raw||Object.prototype.toString.call(raw)!=='[object Object]')throw _splitProofError('raw-document-not-object',diagnostic,safeDomain,{stage:'domain-envelope'});
@@ -1173,11 +1240,13 @@ function _composeAuthoritativeSplit(root,query,rootDiagnostic){
     records.push({domain:domain,record:record,compatibility:null});
   })}catch(e){if(e&&e._lifeHubRootMetadata)throw e;throw _splitProofError('document-clone-failed',diagnostic,'none',{stage:'domain-envelope'})}
   records.forEach(function(item){
-    var domain=item.domain,record=item.record,retired=_retiredBooleanMarkerV1(domain),safeDomain=retired?'legacy-training-marker':_diagnosticDomain(domain);
+    var domain=item.domain,record=item.record,retired=_retiredBooleanMarkerV1(domain),historical=_historicalDomainAdapterV1(domain),safeDomain=retired?'legacy-training-marker':historical?historical.diagnosticClass:_diagnosticDomain(domain);
     if(seen[domain])throw _splitProofError('split-generation-incoherent',diagnostic,safeDomain);
     seen[domain]=true;
     if(retired){
       var compatibility=_retiredBooleanMarkerEnvelopeV1(record);if(!compatibility.ok)throw _splitProofError(compatibility.splitProof,diagnostic,'legacy-training-marker',{stage:'domain-envelope',field:'state'});item.compatibility=compatibility.kind;
+    }else if(historical){
+      var historicalCompatibility=_historicalDomainEnvelopeV1(domain,record);if(!historicalCompatibility.ok)throw _splitProofError(historicalCompatibility.splitProof,diagnostic,historical.diagnosticClass,{stage:'domain-envelope',field:'state'});item.compatibility=historicalCompatibility.kind;safeDomain=historicalCompatibility.diagnosticDomain;
     }else{
       if(!_isPlainRecord(record)||!_knownSplitDomain(domain,record.data))throw _splitProofError('domain-envelope-invalid',diagnostic,safeDomain,{stage:'domain-envelope',field:'state.'+safeDomain});
       if(!Object.prototype.hasOwnProperty.call(record,'revision'))throw _splitProofError('revision-metadata-missing',diagnostic,safeDomain,{stage:'domain-envelope',field:'state.'+domain});
