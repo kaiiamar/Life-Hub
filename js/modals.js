@@ -78,10 +78,7 @@ function openModal(type){var args=Array.prototype.slice.call(arguments,1);var mc
 };var fn=modals[type];if(!fn)return;var liveState=STATE,liveEscape=window.escapeHtml,html;try{STATE=_markupSafeData(STATE);args=args.map(_markupSafeData);window.escapeHtml=function(value){return String(value==null?'':value)};html=fn.apply(null,args)}finally{STATE=liveState;window.escapeHtml=liveEscape}return presentModal(html)}
 
 /* Debt payment logging */
-function saveDebtPayment(){var debtId=(document.getElementById('m-dp-debt')||{}).value;var amount=Number((document.getElementById('m-dp-amount')||{}).value)||0;var date=(document.getElementById('m-dp-date')||{}).value||localDateKey(new Date());var note=(document.getElementById('m-dp-note')||{}).value||'';if(!debtId||!amount)return;if(!STATE.debtPayments)STATE.debtPayments=[];STATE.debtPayments.push({id:g(),debtId:debtId,amount:amount,date:date,note:note});
-/* Also reduce the debt balance */
-var debt=(STATE.debts||[]).find(function(d){return d.id===debtId});if(debt){debt.balance=Math.max(0,Number(debt.balance)-amount)}
-saveState();closeModal();renderInsights();renderDebts()}
+function saveDebtPayment(){var debtId=(document.getElementById('m-dp-debt')||{}).value;var amount=(document.getElementById('m-dp-amount')||{}).value;var date=(document.getElementById('m-dp-date')||{}).value||localDateKey(new Date());var note=(document.getElementById('m-dp-note')||{}).value||'';if(typeof financeTransactionV76!=='function')return false;var result=financeTransactionV76('payment',debtId,amount,date,note);if(!result||!result.ok)return false;closeModal();if(typeof renderInsights==='function')renderInsights();if(typeof renderDebts==='function')renderDebts();if(typeof renderFinanceV75==='function')renderFinanceV75();return true}
 function deleteDebtPayment(pid){confirmDelete('Delete this payment?',function(){STATE.debtPayments=(STATE.debtPayments||[]).filter(function(p){return p.id!==pid});saveState();renderInsights();renderDebts()})}
 
 function pickMood(btn){var rtype=btn.getAttribute('data-rtype');var val=parseInt(btn.getAttribute('data-val'));journalMoodVals[rtype]=val;btn.parentNode.querySelectorAll('button').forEach(function(b){var selected=parseInt(b.getAttribute('data-val'))===val;b.style.background=selected?'var(--accent-dim)':'var(--bg3)';b.style.borderColor=selected?'var(--accent)':'var(--border2)'})}

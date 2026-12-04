@@ -2,7 +2,8 @@
 // REVISIONED DOMAIN PERSISTENCE
 // ============================================================
 var LIFEHUB_SCHEMA_VERSION=8;
-var LIFEHUB_RELEASE='v86';
+var LIFEHUB_RELEASE='v87';
+var LIFEHUB_FINANCE_ADAPTER_V1=Object.freeze({firstSchema:2,lastSchema:8,maxPence:99999999,codes:Object.freeze({debts:'finance-debts-pence-v1',debtPayments:'finance-debt-payments-unversioned-v1',savingsGoals:'finance-savings-goals-pence-v1',savingsDeposits:'finance-savings-deposits-unversioned-v1'})});
 var LIFEHUB_SAVINGS_GOAL_ADAPTER_V1=Object.freeze({firstSchema:2,lastSchema:8,maxPence:99999999,baseFields:Object.freeze(['color','current','deadline','icon','id','name','note','priority','target']),monthlyFields:Object.freeze(['color','current','deadline','icon','id','monthlyContribution','name','note','priority','target'])});
 var LIFEHUB_RETIRED_BOOLEAN_MARKERS_V1=Object.freeze({__trainingMigrated:true,__hmBlockSeeded:true,__hmBlockV2:true,__hmBlock5wkV3:true});
 var LIFEHUB_RETIRED_MARKER_FIELDS_V1=Object.freeze(['data','deleted','revision','schemaVersion','updatedAt','updatedBy']);
@@ -46,9 +47,15 @@ var LIFEHUB_VALIDATION_FIELD_TEMPLATES=Object.freeze((function(){
     reviews:['monthly.{key}','monthly.{key}.month','monthly.{key}.worked','monthly.{key}.blocked','monthly.{key}.change','monthly.{key}.matters','legacyMonthly','legacyMonthly.{key}'],
     goals:['{index}','{index}.id','{index}.type','{index}.title','{index}.year','{index}.status','{index}.success','{index}.primary','{index}.quarter','{index}.annualGoalId','{index}.outcome','{index}.link','{index}.why','{index}.checkIn','{index}.measurableTarget','{index}.carriedFromId'],
     reminders:['{index}','{index}.enabled','{index}.schedule'],
-    water:['{key}'],waterSettings:['target','glassMl'],weeklyCheckIns:['{key}'],paydayCheckIns:['{key}'],
-    debts:['{index}','{index}.id','{index}.name','{index}.balance','{index}.balancePence','{index}.startingBalance','{index}.startingBalancePence','{index}.monthlyTarget','{index}.monthlyTargetPence'],
-    savingsGoals:['{index}','{index}.id','{index}.name','{index}.target','{index}.targetPence','{index}.current','{index}.currentPence','{index}.monthlyContribution','{index}.monthlyContributionPence'],
+    water:['{key}'],waterSettings:['target','glassMl'],weeklyCheckIns:['{key}'],
+    debts:['{index}','{index}.id','{index}.name','{index}.balance','{index}.balancePence','{index}.startingBalance','{index}.startingBalancePence','{index}.monthlyTarget','{index}.monthlyTargetPence','{index}.priority','{index}.color','{index}.due','{index}.note'],
+    income:['{index}','{index}.id','{index}.name','{index}.amount','{index}.icon','{index}.note'],
+    expenses:['{index}','{index}.id','{index}.name','{index}.amount','{index}.icon','{index}.note','{index}.color'],
+    accounts:['{index}','{index}.id','{index}.name','{index}.type','{index}.balance','{index}.color','{index}.icon','{index}.institution','{index}.target','{index}.rate','{index}.note'],
+    plannedPayments:['{index}','{index}.id','{index}.debtId','{index}.amount','{index}.date','{index}.note','{index}.month','{index}.paid','{index}.wasPaid'],
+    netWorthSnapshots:['{index}','{index}.date','{index}.value'],
+    paydayCheckIns:['{key}','{key}.date','{key}.completedAt'],
+    savingsGoals:['{index}','{index}.id','{index}.name','{index}.target','{index}.targetPence','{index}.current','{index}.currentPence','{index}.monthlyContribution','{index}.monthlyContributionPence','{index}.priority','{index}.icon','{index}.deadline','{index}.note','{index}.color'],
     debtPayments:['{index}','{index}.id','{index}.version','{index}.type','{index}.debtId','{index}.date','{index}.amount','{index}.amountPence','{index}.note','{index}.resultingBalancePence','{index}.createdAt'],
     debtCharges:['{index}','{index}.id','{index}.version','{index}.type','{index}.debtId','{index}.date','{index}.amount','{index}.amountPence','{index}.note','{index}.resultingBalancePence','{index}.createdAt'],
     savingsDeposits:['{index}','{index}.id','{index}.version','{index}.type','{index}.goalId','{index}.date','{index}.amount','{index}.amountPence','{index}.note','{index}.resultingCurrentPence','{index}.createdAt'],
@@ -188,6 +195,44 @@ function _adaptHistoricalSavingsGoalsV1(state,schemaVersion){
   });
   if(!valid||!legacy.length)return false;
   legacy.forEach(function(row){row.targetPence=_legacySavingsPenceV1(row.target,false);row.currentPence=_legacySavingsPenceV1(row.current,true);if(Object.prototype.hasOwnProperty.call(row,'monthlyContribution'))row.monthlyContributionPence=_legacySavingsPenceV1(row.monthlyContribution,true)});return true;
+}
+function _financeExactKeysV1(row,required,optional){if(!_isPlainRecord(row))return false;var keys=Object.keys(row),allowed=required.concat(optional||[]);return required.every(function(key){return Object.prototype.hasOwnProperty.call(row,key)})&&keys.every(function(key){return allowed.indexOf(key)!==-1})}
+function _financeTextV1(value,max,required){return typeof value==='string'&&(!required||value.trim().length>0)&&value.length<=max&&!_hasExecutableMarkupV1(value)}
+function _financeSchemaV1(value,required){return !required&&value===undefined||Number.isSafeInteger(value)&&value>=LIFEHUB_FINANCE_ADAPTER_V1.firstSchema&&value<=LIFEHUB_FINANCE_ADAPTER_V1.lastSchema}
+function _historicalDebtV1(row){
+  if(!_financeExactKeysV1(row,['id','name','balance','priority','color','note'],['due','startingBalance','monthlyTarget'])||!_historicalSafeTreeV1(row))return false;
+  return _validV75Id(row.id)&&_financeTextV1(row.name,120,true)&&_legacySavingsPenceV1(row.balance,true)!==null&&['High','Medium','Low'].indexOf(row.priority)!==-1&&/^#[0-9A-Fa-f]{6}$/.test(row.color)&&_financeTextV1(row.note,240,false)&&(row.due===undefined||row.due===''||_validDateKey(row.due))&&(row.startingBalance===undefined||_legacySavingsPenceV1(row.startingBalance,true)!==null)&&(row.monthlyTarget===undefined||_legacySavingsPenceV1(row.monthlyTarget,true)!==null)
+}
+function _historicalFinanceTransactionV1(row,kind){
+  if(!_isPlainRecord(row))return false;var reference=kind==='payment'?'debtId':'goalId',hasVersion=Object.prototype.hasOwnProperty.call(row,'version'),required=['id',reference,'amount','date'];if(kind==='payment'||hasVersion)required.push('note');if(hasVersion)required.push('version');
+  if(!_financeExactKeysV1(row,required,[])||!_historicalSafeTreeV1(row)||hasVersion&&row.version!==2)return false;
+  return _validV75Id(row.id)&&_validV75Id(row[reference])&&_legacySavingsPenceV1(row.amount,false)!==null&&_validDateKey(row.date)&&row.date>='2000-01-01'&&row.date<='2200-12-31'&&(row.note===undefined||_financeTextV1(row.note,240,false))
+}
+function _canonicalFinanceTransactionV1(row,kind){
+  var reference=kind==='payment'||kind==='charge'?'debtId':'goalId',result=kind==='payment'||kind==='charge'?'resultingBalancePence':'resultingCurrentPence';
+  if(!_financeExactKeysV1(row,['id','version','type',reference,'date','amount','amountPence','note'],[result,'createdAt'])||!_historicalSafeTreeV1(row)||row.version!==2||row.type!==kind)return false;
+  var pence=_legacySavingsPenceV1(row.amount,false);return _validV75Id(row.id)&&_validV75Id(row[reference])&&pence!==null&&row.amountPence===pence&&_validDateKey(row.date)&&row.date>='2000-01-01'&&row.date<='2200-12-31'&&_financeTextV1(row.note,240,false)&&(row[result]===undefined||Number.isInteger(row[result])&&row[result]>=0&&row[result]<=LIFEHUB_FINANCE_ADAPTER_V1.maxPence)&&(row.createdAt===undefined||typeof row.createdAt==='string'&&!isNaN(Date.parse(row.createdAt)))
+}
+function _supportedHistoricalPaymentV1(row){return _historicalFinanceTransactionV1(row,'payment')||_canonicalFinanceTransactionV1(row,'payment')}
+function _deriveHistoricalStartingBalanceV1(state,debt){
+  if(debt.startingBalance!==undefined)return _legacySavingsPenceV1(debt.startingBalance,true);
+  if(Array.isArray(state.debtCharges)&&state.debtCharges.some(function(row){return row&&row.debtId===debt.id}))return null;
+  var total=_legacySavingsPenceV1(debt.balance,true);if(total===null)return null;
+  var rows=Array.isArray(state.debtPayments)?state.debtPayments:[];
+  for(var i=0;i<rows.length;i++){var row=rows[i];if(row&&row.debtId===debt.id){if(!_supportedHistoricalPaymentV1(row))return null;var amount=_legacySavingsPenceV1(row.amount,false);if(amount===null||total+amount>LIFEHUB_FINANCE_ADAPTER_V1.maxPence)return null;total+=amount}}
+  return total;
+}
+function _adaptHistoricalFinanceV1(state,domainSchemas,requireSchemas){
+  if(!_isPlainRecord(state))return {ok:false,changed:[],codes:{}};domainSchemas=domainSchemas||{};var changed=[],codes={};
+  function schema(domain){return _financeSchemaV1(domainSchemas[domain],requireSchemas)}
+  function mark(domain){if(changed.indexOf(domain)===-1)changed.push(domain);codes[domain]=LIFEHUB_FINANCE_ADAPTER_V1.codes[domain]}
+  if(Array.isArray(state.debts)&&schema('debts')){
+    var legacyDebts=[],validDebts=true;state.debts.forEach(function(row){var hasPence=_isPlainRecord(row)&&['balancePence','startingBalancePence','monthlyTargetPence'].some(function(field){return Object.prototype.hasOwnProperty.call(row,field)});if(hasPence)return;if(!_historicalDebtV1(row)){validDebts=false;return}var starting=_deriveHistoricalStartingBalanceV1(state,row);if(starting===null){validDebts=false;return}legacyDebts.push({row:row,starting:starting})});
+    if(validDebts&&legacyDebts.length){legacyDebts.forEach(function(item){item.row.balancePence=_legacySavingsPenceV1(item.row.balance,true);if(item.row.startingBalance===undefined)item.row.startingBalance=item.starting/100;item.row.startingBalancePence=item.starting;if(item.row.monthlyTarget!==undefined)item.row.monthlyTargetPence=_legacySavingsPenceV1(item.row.monthlyTarget,true)});mark('debts')}
+  }
+  [['debtPayments','payment'],['savingsDeposits','deposit']].forEach(function(rule){var domain=rule[0],kind=rule[1],list=state[domain];if(!Array.isArray(list)||!schema(domain))return;var legacy=[],valid=true;list.forEach(function(row){var hasCanonical=_isPlainRecord(row)&&['type','amountPence','resultingBalancePence','resultingCurrentPence','createdAt'].some(function(field){return Object.prototype.hasOwnProperty.call(row,field)});if(hasCanonical)return;if(!_historicalFinanceTransactionV1(row,kind)){valid=false;return}legacy.push(row)});if(valid&&legacy.length){legacy.forEach(function(row){if(row.version===undefined)row.version=2;row.type=kind;row.amountPence=_legacySavingsPenceV1(row.amount,false);if(kind==='deposit'&&row.note===undefined)row.note=''});mark(domain)}});
+  if(schema('savingsGoals')&&_adaptHistoricalSavingsGoalsV1(state,domainSchemas.savingsGoals)){mark('savingsGoals')}
+  return {ok:true,changed:changed,codes:codes};
 }
 var LIFEHUB_HABIT_INTEGRATIONS={
   'lifehub.steps.8000':true,
@@ -537,11 +582,21 @@ function _validateV75Domains(state,add,skipCrossDomainReferences){
 function _validateV76Finance(state,add,skipCrossDomainReferences){
   if(state.__lifeHubV76!==true)return;
   var max=99999999,debtIds=Object.create(null),goalIds=Object.create(null),transactionIds=Object.create(null);
+  function exact(row,required,optional,path){if(!_financeExactKeysV1(row,required,optional)){add(path,'contains unsupported or missing fields','invalid-shape');return false}return true}
   function moneyPair(row,legacy,pence,path,allowZero){var value=row[pence];if(!Number.isInteger(value)||value<(allowZero?0:1)||value>max)add(path+'.'+pence,'must be integer pence in range','invalid-number');if(typeof row[legacy]!=='number'||!Number.isFinite(row[legacy])||Number.isInteger(value)&&row[legacy]!==value/100)add(path+'.'+legacy,'must exactly match canonical pence','invalid-number')}
-  function entity(row,index,kind){var path='state.'+(kind==='debt'?'debts':'savingsGoals')+'.{index}';if(!_isPlainRecord(row)){add(path,'must be a plain object','invalid-shape');return}if(!_validV75Id(row.id))add(path+'.id','must be a safe stable ID','unsupported-value');else{var ids=kind==='debt'?debtIds:goalIds;if(ids[row.id])add(path+'.id','must be unique','duplicate-value');ids[row.id]=true}if(typeof row.name!=='string')add(path+'.name','must be text','invalid-shape');else if(!row.name.trim())add(path+'.name','is required','required-field');else if(row.name.length>120)add(path+'.name','cannot exceed 120 characters','limit-exceeded');if(kind==='debt'){moneyPair(row,'balance','balancePence',path,true);moneyPair(row,'startingBalance','startingBalancePence',path,true);if(row.monthlyTarget!==undefined||row.monthlyTargetPence!==undefined)moneyPair(row,'monthlyTarget','monthlyTargetPence',path,true)}else{moneyPair(row,'target','targetPence',path,false);moneyPair(row,'current','currentPence',path,true);if(row.monthlyContribution!==undefined||row.monthlyContributionPence!==undefined)moneyPair(row,'monthlyContribution','monthlyContributionPence',path,true)}}
+  function stableMoney(row,field,path,allowZero){if(_legacySavingsPenceV1(row[field],allowZero)===null)add(path+'.'+field,'must be an exact bounded monetary value','invalid-number')}
+  function stableText(row,field,path,max,required){var value=row[field];if(typeof value!=='string')add(path+'.'+field,'must be text','invalid-shape');else if(required&&!value.trim())add(path+'.'+field,'is required','required-field');else if(value.length>max)add(path+'.'+field,'cannot exceed '+max+' characters','limit-exceeded');else if(_hasExecutableMarkupV1(value))add(path+'.'+field,'must be safe bounded text','unsafe-content')}
+  function entity(row,index,kind){var debt=kind==='debt',path='state.'+(debt?'debts':'savingsGoals')+'.{index}',required=debt?['id','name','balance','balancePence','startingBalance','startingBalancePence','priority','color','note']:['id','name','target','targetPence','current','currentPence','priority','icon','deadline','note','color'],optional=debt?['due','monthlyTarget','monthlyTargetPence']:['monthlyContribution','monthlyContributionPence'];if(!_isPlainRecord(row)){add(path,'must be a plain object','invalid-shape');return}var allowed=required.concat(optional);if(Object.keys(row).some(function(field){return allowed.indexOf(field)===-1}))add(path+'.note','contains unsupported fields','invalid-shape');if(!_validV75Id(row.id))add(path+'.id','must be a safe stable ID','unsupported-value');else{var ids=debt?debtIds:goalIds;if(ids[row.id])add(path+'.id','must be unique','duplicate-value');ids[row.id]=true}stableText(row,'name',path,120,true);if(debt){moneyPair(row,'balance','balancePence',path,true);moneyPair(row,'startingBalance','startingBalancePence',path,true);if(row.monthlyTarget!==undefined||row.monthlyTargetPence!==undefined)moneyPair(row,'monthlyTarget','monthlyTargetPence',path,true);if(['High','Medium','Low'].indexOf(row.priority)===-1)add(path+'.priority','is invalid','unsupported-value');if(!/^#[0-9A-Fa-f]{6}$/.test(row.color))add(path+'.color','must be a hex color','unsupported-value');if(row.due!==undefined&&row.due!==''&&!_validDateKey(row.due))add(path+'.due','must be a valid date','invalid-date');stableText(row,'note',path,240,false)}else{moneyPair(row,'target','targetPence',path,false);moneyPair(row,'current','currentPence',path,true);if(row.monthlyContribution!==undefined||row.monthlyContributionPence!==undefined)moneyPair(row,'monthlyContribution','monthlyContributionPence',path,true);if(['High','Medium','Low'].indexOf(row.priority)===-1)add(path+'.priority','is invalid','unsupported-value');stableText(row,'icon',path,32,false);if(row.deadline!==''&&!_validDateKey(row.deadline))add(path+'.deadline','must be a valid date','invalid-date');stableText(row,'note',path,240,false);if(!/^#[0-9A-Fa-f]{6}$/.test(row.color))add(path+'.color','must be a hex color','unsupported-value')}}
   (Array.isArray(state.debts)?state.debts:[]).forEach(function(row,index){entity(row,index,'debt')});(Array.isArray(state.savingsGoals)?state.savingsGoals:[]).forEach(function(row,index){entity(row,index,'goal')});
-  function transaction(listName,type,reference,owners,resultField){var list=state[listName];if(!Array.isArray(list)){add('state.'+listName,'expected array','invalid-shape');return}(list||[]).forEach(function(row,index){var path='state.'+listName+'.{index}';if(!_isPlainRecord(row)){add(path,'must be a plain object','invalid-shape');return}if(!_validV75Id(row.id))add(path+'.id','must be a safe stable ID','unsupported-value');else if(transactionIds[row.id])add(path+'.id','must be unique','duplicate-value');else transactionIds[row.id]=true;if(row.version!==2)add(path+'.version','must be version 2','unsupported-value');if(row.type!==type)add(path+'.type','is invalid','unsupported-value');if(!_validV75Id(row[reference])||!skipCrossDomainReferences&&!owners[row[reference]])add(path+'.'+reference,'must reference an existing record','invalid-reference');if(!_validDateKey(row.date)||row.date<'2000-01-01'||row.date>'2200-12-31')add(path+'.date','must be a real supported YYYY-MM-DD date','invalid-date');moneyPair(row,'amount','amountPence',path,false);if(row.note!==undefined){if(typeof row.note!=='string')add(path+'.note','must be text','invalid-shape');else if(row.note.length>240)add(path+'.note','cannot exceed 240 characters','limit-exceeded')};if(row[resultField]!==undefined&&(!Number.isInteger(row[resultField])||row[resultField]<0||row[resultField]>max))add(path+'.'+resultField,'must be valid integer pence','invalid-number');if(row.createdAt!==undefined&&(typeof row.createdAt!=='string'||isNaN(Date.parse(row.createdAt))))add(path+'.createdAt','must be an ISO date','invalid-date')})}
+  function transaction(listName,type,reference,owners,resultField){var list=state[listName];if(!Array.isArray(list)){add('state.'+listName,'expected array','invalid-shape');return}(list||[]).forEach(function(row,index){var path='state.'+listName+'.{index}';if(!_isPlainRecord(row)){add(path,'must be a plain object','invalid-shape');return}if(!_validV75Id(row.id))add(path+'.id','must be a safe stable ID','unsupported-value');else if(transactionIds[row.id])add(path+'.id','must be unique','duplicate-value');else transactionIds[row.id]=true;if(row.version!==2){add(path+'.version','must be version 2','unsupported-value');return}if(row.type!==type)add(path+'.type','is invalid','unsupported-value');if(!_validV75Id(row[reference])||!skipCrossDomainReferences&&!owners[row[reference]])add(path+'.'+reference,'must reference an existing record','invalid-reference');if(!_validDateKey(row.date)||row.date<'2000-01-01'||row.date>'2200-12-31')add(path+'.date','must be a real supported YYYY-MM-DD date','invalid-date');moneyPair(row,'amount','amountPence',path,false);if(row.note===undefined)add(path+'.note','is required','required-field');else stableText(row,'note',path,240,false);if(row[resultField]!==undefined&&(!Number.isInteger(row[resultField])||row[resultField]<0||row[resultField]>max))add(path+'.'+resultField,'must be valid integer pence','invalid-number');if(row.createdAt!==undefined&&(typeof row.createdAt!=='string'||isNaN(Date.parse(row.createdAt))))add(path+'.createdAt','must be an ISO date','invalid-date');var allowed=['id','version','type',reference,'date','amount','amountPence','note',resultField,'createdAt'];if(Object.keys(row).some(function(field){return allowed.indexOf(field)===-1}))add(path+'.createdAt','contains unsupported fields','invalid-shape')})}
   transaction('debtCharges','charge','debtId',debtIds,'resultingBalancePence');transaction('debtPayments','payment','debtId',debtIds,'resultingBalancePence');transaction('savingsDeposits','deposit','goalId',goalIds,'resultingCurrentPence');transaction('savingsWithdrawals','withdrawal','goalId',goalIds,'resultingCurrentPence');
+  function stableList(domain,required,optional,check){var rows=state[domain],ids=Object.create(null);if(!Array.isArray(rows))return;rows.forEach(function(row,index){var path='state.'+domain+'.{index}';if(!exact(row,required,optional,path))return;if(!_validV75Id(row.id))add(path+'.id','must be a safe stable ID','unsupported-value');else if(ids[row.id])add(path+'.id','must be unique','duplicate-value');else ids[row.id]=true;check(row,path)})}
+  stableList('income',['id','name','amount','icon','note'],[],function(row,path){stableText(row,'name',path,120,true);stableText(row,'icon',path,32,false);stableText(row,'note',path,240,false);stableMoney(row,'amount',path,true)});
+  stableList('expenses',['id','name','amount','icon','note','color'],[],function(row,path){stableText(row,'name',path,120,true);stableText(row,'icon',path,32,false);stableText(row,'note',path,240,false);stableMoney(row,'amount',path,true);if(!/^#[0-9A-Fa-f]{6}$/.test(row.color))add(path+'.color','must be a hex color','unsupported-value')});
+  stableList('accounts',['id','name','type','balance','color','icon','institution'],['target','rate','note'],function(row,path){stableText(row,'name',path,120,true);stableText(row,'icon',path,32,false);stableText(row,'institution',path,120,false);if(row.note!==undefined)stableText(row,'note',path,240,false);if(['savings','investment'].indexOf(row.type)===-1)add(path+'.type','is invalid','unsupported-value');stableMoney(row,'balance',path,true);if(row.target!==undefined)stableMoney(row,'target',path,true);if(row.rate!==undefined&&(!Number.isFinite(row.rate)||row.rate<0||row.rate>100))add(path+'.rate','must be a bounded rate','invalid-number');if(!/^#[0-9A-Fa-f]{6}$/.test(row.color))add(path+'.color','must be a hex color','unsupported-value')});
+  var plannedIds=Object.create(null);(Array.isArray(state.plannedPayments)?state.plannedPayments:[]).forEach(function(row,index){var path='state.plannedPayments.{index}';if(!exact(row,['id','debtId','amount','date','note','month','paid'],['wasPaid'],path))return;if(!_validV75Id(row.id))add(path+'.id','must be a safe stable ID','unsupported-value');else if(plannedIds[row.id])add(path+'.id','must be unique','duplicate-value');else plannedIds[row.id]=true;if(!_validV75Id(row.debtId)||!skipCrossDomainReferences&&!debtIds[row.debtId])add(path+'.debtId','must reference an existing debt','invalid-reference');stableMoney(row,'amount',path,false);if(row.date!==''&&(!_validDateKey(row.date)||row.date<'2000-01-01'||row.date>'2200-12-31'))add(path+'.date','must be empty or a supported date','invalid-date');if(!/^\d{4}-(?:0[1-9]|1[0-2])$/.test(row.month)||row.month<'2000-01'||row.month>'2200-12'||row.date&&row.date.slice(0,7)!==row.month)add(path+'.month','must match its supported YYYY-MM date month','invalid-date');stableText(row,'note',path,240,false);if(typeof row.paid!=='boolean'||row.wasPaid!==undefined&&typeof row.wasPaid!=='boolean')add(path+'.paid','must use boolean status flags','unsupported-value')});
+  var snapshotDates=Object.create(null);(Array.isArray(state.netWorthSnapshots)?state.netWorthSnapshots:[]).forEach(function(row,index){var path='state.netWorthSnapshots.{index}';if(!exact(row,['date','value'],[],path))return;if(!_validDateKey(row.date))add(path+'.date','must be a valid date','invalid-date');else if(snapshotDates[row.date])add(path+'.date','must be unique','duplicate-value');else snapshotDates[row.date]=true;if(typeof row.value!=='number'||!Number.isFinite(row.value)||_legacySavingsPenceV1(Math.abs(row.value),true)===null)add(path+'.value','must be an exact bounded number','invalid-number')});
+  if(_isPlainRecord(state.paydayCheckIns))Object.keys(state.paydayCheckIns).forEach(function(key){var row=state.paydayCheckIns[key],path='state.paydayCheckIns.{key}';if(!exact(row,['date','completedAt'],[],path))return;if(!_validDateKey(key)||row.date!==key)add(path+'.date','must match its date key','identity-mismatch');if(typeof row.completedAt!=='string'||isNaN(Date.parse(row.completedAt)))add(path+'.completedAt','must be an ISO date','invalid-date')});
 }
 
 function validateLifeHubState(state,options){
@@ -672,8 +727,8 @@ function _validJournalDomainCandidate(state,domain,data,deleted){
   if(deleted)return data===null;
   if(data===undefined)return false;
   if(domain==='habits')return validateHabitDomainData(data).ok;
-  if(domain==='savingsGoals'){
-    var savingsCandidate=_clone(state);savingsCandidate.savingsGoals=_clone(data);if(_adaptHistoricalSavingsGoalsV1(savingsCandidate)&&validateLifeHubState(savingsCandidate,{importMode:false,requireCore:true,strictCurrent:true,skipCrossDomainReferences:true}).ok)return true;
+  if(['debts','debtPayments','savingsGoals','savingsDeposits'].indexOf(domain)!==-1){
+    var financeCandidate=_clone(state);financeCandidate[domain]=_clone(data);var schemas={};schemas[domain]=LIFEHUB_SCHEMA_VERSION;_adaptHistoricalFinanceV1(financeCandidate,schemas);if(validateLifeHubState(financeCandidate,{importMode:false,requireCore:true,strictCurrent:true,skipCrossDomainReferences:true}).ok)return true;
   }
   var candidate=_clone(state);candidate[domain]=_clone(data);return validateLifeHubState(candidate,{importMode:false,requireCore:true,strictCurrent:true,skipCrossDomainReferences:true}).ok;
 }
@@ -711,7 +766,7 @@ function _validV78JournalGeneration(value){
 }
 function _validJournalGeneration(value){
   if(!value||typeof value!=='object'||Array.isArray(value)||!_journalHasOnly(value,['version','generation','commitId','state','metadata','queue','conflicts','recovery'])||value.version!==2||!Number.isSafeInteger(value.generation)||value.generation<1||!_validJournalCommitId(value.commitId,true))return false;
-  if(!_isPlainRecord(value.state)||!validateLifeHubState(value.state,{importMode:false,requireCore:true,strictCurrent:true}).ok||!_validJournalMetadata(value.metadata)||!_validJournalQueue(value.queue,value.state)||!_validJournalConflicts(value.conflicts,value.state,value.queue)||!_validJournalRecovery(value.recovery))return false;
+  var prepared=prepareLifeHubCandidate(value.state,{importMode:false,savingsGoalsMigrationSource:'local'});if(!prepared.ok||!_validJournalMetadata(value.metadata)||!_validJournalQueue(value.queue,prepared.state)||!_validJournalConflicts(value.conflicts,prepared.state,value.queue)||!_validJournalRecovery(value.recovery))return false;
   return _validJournalRelationships(value.metadata,value.queue,_reconstructJournalCloud(value.state,value.metadata,value.queue,value.conflicts));
 }
 function _journalMarker(raw){try{var marker=JSON.parse(raw||'null');return _isPlainRecord(marker)&&_journalHasOnly(marker,['slot','generation','commitId'])&&(marker.slot===0||marker.slot===1)&&Number.isSafeInteger(marker.generation)&&marker.generation>0&&_validJournalCommitId(marker.commitId,true)?marker:null}catch(e){return null}}
@@ -728,6 +783,7 @@ var _preserveConcurrentWinnerOnRollback=false;
 var _lastSaveAdoptedConcurrentWinner=false;
 var _journalWriterBusy=false;
 var _journalWriterLockFailure=null;
+var _pendingCrossTabRepair=null;
 function _applyJournalGeneration(record){
   STATE=_clone(record.state);_domainRevisions=_clone(record.metadata.domainRevisions);_domainExists=_clone(record.metadata.domainExists);_pendingDomains=_clone(record.queue);_syncConflicts=_clone(record.conflicts);_localSnapshots=_clone(record.state);
   if(record.version===1){var snapshots=record.snapshots;_cloudData=_clone(snapshots.cloud);_domainSnapshotLoaded=snapshots.domainSnapshotLoaded===true;_bootstrapCloudReadFailed=snapshots.bootstrapCloudReadFailed===true;_bootstrapDirtyDomains=_clone(snapshots.bootstrapDirtyDomains||{});if(typeof _lastCloudUpdatedAt!=='undefined')_lastCloudUpdatedAt=snapshots.lastCloudUpdatedAt||null}
@@ -798,10 +854,13 @@ function _retainSplitRecoveryAfterConcurrentSave(error,splitRecovery){
   _retainPendingSplitRecoveryDiagnostic(splitRecovery);return true;
 }
 function retryLocalSave(){
-  var pending=_pendingSplitRecovery;if(pending&&!_syncReady)return finishDataBootstrap();var snapshot=_captureLastKnownGoodState(),candidate=pending?_clone(pending.snapshot.state):_clone(STATE);_preserveConcurrentWinnerOnRollback=false;
-  if(pending)_restoreSyncTransactionState(pending.snapshot);else STATE=candidate;
-  if(_persistJournalGeneration()){if(pending)_completePendingSplitRecovery();_updateSyncPresentation();return true}
-  if(_preserveConcurrentWinnerOnRollback){_preserveConcurrentWinnerOnRollback=false;if(pending)_blockPendingSplitRecoveryAfterConcurrentWinner();_updateSyncPresentation();return false}_restoreLastKnownGoodState(snapshot,false);if(pending)_retainPendingSplitRecoveryDiagnostic(pending);return false
+  var crossTab=_pendingCrossTabRepair,pending=_pendingSplitRecovery;if(pending&&!_syncReady&&!crossTab)return finishDataBootstrap();var snapshot=_captureLastKnownGoodState(),before=_clone(STATE),candidate=pending?_clone(pending.snapshot.state):_clone(STATE);_preserveConcurrentWinnerOnRollback=false;
+  if(crossTab)_restoreSyncTransactionState(crossTab.snapshot);else if(pending)_restoreSyncTransactionState(pending.snapshot);else STATE=candidate;
+  if(_persistJournalGeneration()){
+    if(crossTab){_pendingCrossTabRepair=null;var changed=_changedDomains(before,STATE,false);_clearCloudIssue('cross-tab');_updateSyncPresentation();_rerenderCurrentPage();if(changed.length)emitLifeHubChange({action:'cross-tab',domains:changed,source:'local',rendered:true});if(_syncReady)_scheduleCloudFlush();return true}
+    if(pending)_completePendingSplitRecovery();_updateSyncPresentation();return true
+  }
+  if(_preserveConcurrentWinnerOnRollback){_preserveConcurrentWinnerOnRollback=false;if(crossTab)_pendingCrossTabRepair=null;if(pending)_blockPendingSplitRecoveryAfterConcurrentWinner();_updateSyncPresentation();return false}_restoreLastKnownGoodState(snapshot,false);if(pending)_retainPendingSplitRecoveryDiagnostic(pending);return false
 }
 function _persistLocalState(){return _persistJournalGeneration()}
 function _readLegacyBundle(){
@@ -1145,11 +1204,11 @@ function _flushPendingWrites(){
   });
 }
 function _captureSyncTransactionState(){
-  return {state:_clone(STATE),cloudData:_clone(_cloudData),domainRevisions:_clone(_domainRevisions),domainExists:_clone(_domainExists),pendingDomains:_clone(_pendingDomains),syncConflicts:_clone(_syncConflicts),localSnapshots:_clone(_localSnapshots),domainSnapshotLoaded:_domainSnapshotLoaded,bootstrapCloudReadFailed:_bootstrapCloudReadFailed,bootstrapDirtyDomains:_clone(_bootstrapDirtyDomains),lastCloudUpdatedAt:typeof _lastCloudUpdatedAt==='undefined'?null:_lastCloudUpdatedAt};
+  return {state:_clone(STATE),cloudData:_clone(_cloudData),domainRevisions:_clone(_domainRevisions),domainExists:_clone(_domainExists),pendingDomains:_clone(_pendingDomains),syncConflicts:_clone(_syncConflicts),localSnapshots:_clone(_localSnapshots),domainSnapshotLoaded:_domainSnapshotLoaded,bootstrapCloudReadFailed:_bootstrapCloudReadFailed,bootstrapDirtyDomains:_clone(_bootstrapDirtyDomains),lastCloudUpdatedAt:typeof _lastCloudUpdatedAt==='undefined'?null:_lastCloudUpdatedAt,committedGeneration:_committedGeneration?_clone(_committedGeneration):null,committedGenerationSlot:_committedGenerationSlot};
 }
 function _captureLastKnownGoodState(){var memory=_captureSyncTransactionState(),durable=_committedGeneration&&(_validJournalGeneration(_committedGeneration)||_validV78JournalGeneration(_committedGeneration))?_clone(_committedGeneration):null;if(_isPlainRecord(_localSnapshots)&&Object.keys(_localSnapshots).length)memory.state=_clone(_localSnapshots);return {memory:memory,durable:durable,durableSlot:_committedGenerationSlot}}
 function _restoreSyncTransactionState(snapshot){
-  if(!snapshot)return;STATE=_clone(snapshot.state);_cloudData=_clone(snapshot.cloudData);_domainRevisions=_clone(snapshot.domainRevisions);_domainExists=_clone(snapshot.domainExists);_pendingDomains=_clone(snapshot.pendingDomains);_syncConflicts=_clone(snapshot.syncConflicts);_localSnapshots=_clone(snapshot.localSnapshots);_domainSnapshotLoaded=snapshot.domainSnapshotLoaded;_bootstrapCloudReadFailed=snapshot.bootstrapCloudReadFailed;_bootstrapDirtyDomains=_clone(snapshot.bootstrapDirtyDomains);if(typeof _lastCloudUpdatedAt!=='undefined')_lastCloudUpdatedAt=snapshot.lastCloudUpdatedAt;
+  if(!snapshot)return;STATE=_clone(snapshot.state);_cloudData=_clone(snapshot.cloudData);_domainRevisions=_clone(snapshot.domainRevisions);_domainExists=_clone(snapshot.domainExists);_pendingDomains=_clone(snapshot.pendingDomains);_syncConflicts=_clone(snapshot.syncConflicts);_localSnapshots=_clone(snapshot.localSnapshots);_domainSnapshotLoaded=snapshot.domainSnapshotLoaded;_bootstrapCloudReadFailed=snapshot.bootstrapCloudReadFailed;_bootstrapDirtyDomains=_clone(snapshot.bootstrapDirtyDomains);if(typeof _lastCloudUpdatedAt!=='undefined')_lastCloudUpdatedAt=snapshot.lastCloudUpdatedAt;_committedGeneration=snapshot.committedGeneration?_clone(snapshot.committedGeneration):null;_committedGenerationSlot=snapshot.committedGenerationSlot===0||snapshot.committedGenerationSlot===1?snapshot.committedGenerationSlot:null;
 }
 function _restoreLastKnownGoodState(snapshot,mirror){
   if(!snapshot)return;if(snapshot.durable&&(_validJournalGeneration(snapshot.durable)||_validV78JournalGeneration(snapshot.durable))){_applyJournalGeneration(snapshot.durable);_committedGeneration=_clone(snapshot.durable);_committedGenerationSlot=snapshot.durableSlot;if(mirror)_mirrorLegacyGeneration(snapshot.durable)}else _restoreSyncTransactionState(snapshot.memory);
@@ -1172,7 +1231,10 @@ function applyLifeHubStorageGeneration(headValue){
   var currentMarker=null;try{currentMarker=_journalMarker(localStorage.getItem(LIFEHUB_JOURNAL_HEAD_KEY))}catch(e){}if(!currentMarker||currentMarker.slot!==marker.slot||currentMarker.generation!==marker.generation||(marker.commitId!==undefined&&currentMarker.commitId!==marker.commitId))return false;
   var record=_readJournalSlot(marker.slot,2);if(!record||record.generation!==marker.generation||(marker.commitId!==undefined&&record.commitId!==marker.commitId))return false;
   if(_committedGeneration){if(record.generation<_committedGeneration.generation)return false;if(record.generation===_committedGeneration.generation&&record.commitId===_committedGeneration.commitId)return false}
-  var prepared=prepareLifeHubCandidate(record.state,{importMode:false,savingsGoalsMigrationSource:'local'});if(!prepared.ok){_restoreLastKnownGoodState(recovery,false);_setCloudIssue({code:'data-validation',safeIssue:{stage:'journal',domain:null,field:'state',reason:'Stored data does not match the supported shape.'}},'cross-tab');return false}var before=_clone(STATE);_applyJournalGeneration(record);STATE=prepared.state;_localSnapshots=_clone(STATE);_committedGeneration=_clone(record);_committedGenerationSlot=marker.slot;_mirrorLegacyGeneration(record);var changed=_changedDomains(before,STATE,false);_clearCloudIssue('cross-tab');_updateSyncPresentation();_rerenderCurrentPage();if(changed.length)emitLifeHubChange({action:'cross-tab',domains:changed,source:'local',rendered:true});if(_syncReady)_scheduleCloudFlush();return true;
+  var prepared=prepareLifeHubCandidate(record.state,{importMode:false,savingsGoalsMigrationSource:'local'});if(!prepared.ok||Object.keys(prepared.repairs).some(function(domain){return !!record.conflicts[domain]})){_restoreLastKnownGoodState(recovery,false);_setCloudIssue({code:'data-validation',safeIssue:{stage:'journal',domain:null,field:'state',reason:'Stored data does not match the supported shape.'}},'cross-tab');return false}
+  var before=_clone(STATE),transaction=recovery.memory;_applyJournalGeneration(record);STATE=prepared.state;_committedGeneration=_clone(record);_committedGenerationSlot=marker.slot;Object.keys(prepared.repairs).forEach(function(domain){var has=Object.prototype.hasOwnProperty.call(STATE,domain);_queueDomain(domain,STATE[domain],!has,false)});_localSnapshots=_clone(STATE);var repairSnapshot=_captureSyncTransactionState();
+  if(Object.keys(prepared.repairs).length){try{_commitSyncRecordsOrRestore(transaction)}catch(error){_pendingCrossTabRepair={snapshot:repairSnapshot};return false}}else _mirrorLegacyGeneration(record);
+  _pendingCrossTabRepair=null;var changed=_changedDomains(before,STATE,false);_clearCloudIssue('cross-tab');_updateSyncPresentation();_rerenderCurrentPage();if(changed.length)emitLifeHubChange({action:'cross-tab',domains:changed,source:'local',rendered:true});if(_syncReady)_scheduleCloudFlush();return true;
 }
 function _safeValidationLocation(errorText,stage){
   var text=String(errorText||''),split=text.indexOf(':'),path=split===-1?'state':text.slice(0,split),issue=_typedValidationIssue(path,stage||'validation','unknown-validation-rule');
@@ -1193,6 +1255,9 @@ function _validateLegacyMoneyCompatibility(state){
   [['debtPayments','amount','amountPence'],['debtCharges','amount','amountPence'],['savingsDeposits','amount','amountPence'],['savingsWithdrawals','amount','amountPence']].forEach(function(rule){(Array.isArray(state[rule[0]])?state[rule[0]]:[]).forEach(function(row,index){if(_isPlainRecord(row))pair(row,rule[1],rule[2],'state.'+rule[0]+'['+index+']',true)})});
   return collector.result();
 }
+function _validateHistoricalFinanceCompatibilityV1(state){
+  var collector=_validationCollector('compatibility'),financeState=Object.assign({},state,{__lifeHubV76:true});_validateV76Finance(financeState,collector.add,false);return collector.result();
+}
 function _recognizedHistoricalProfile(state){
   if(!_isPlainRecord(state)||state.__lifeHubV76===true)return null;
   if(state.__lifeHubV75===true)return 'v75';
@@ -1208,21 +1273,22 @@ function prepareLifeHubCandidate(raw,options){
   if(!raw||typeof raw!=='object'||Array.isArray(raw))return _candidateFailure('invalid-state',['state: must be an object'],'shape');
   var envelope=validateLifeHubState(raw,{importMode:!!options.importMode,requireCore:false,envelopeOnly:true});if(!envelope.ok)return _candidateFailure('envelope-validation',envelope,'envelope');
   var candidate;try{candidate=_clone(raw)}catch(e){return _candidateFailure('parse-validation',['state: could not be cloned safely'],'parse')}
-  var original=_clone(candidate),savingsSchema=options.domainSchemas&&options.domainSchemas.savingsGoals,savingsSource=options.savingsGoalsMigrationSource,allowSavingsAdapter=savingsSchema!==undefined||options.importMode===true||savingsSource==='local'||savingsSource==='backup';if(allowSavingsAdapter)_adaptHistoricalSavingsGoalsV1(candidate,savingsSchema);var isCurrent=candidate.__lifeHubV76===true;
+  var original=_clone(candidate),financeAdaptation=_adaptHistoricalFinanceV1(candidate,options.domainSchemas,options.domainSchemas!==undefined);var isCurrent=candidate.__lifeHubV76===true;
   if(isCurrent){
     var strictSource=validateLifeHubState(candidate,{importMode:!!options.importMode,migrationInput:false,requireCore:true,strictCurrent:true});
     if(!strictSource.ok)return _candidateFailure('current-validation',strictSource,'current-validation');
     normalizeLifeHubHabits(candidate);
     var strictCurrent=validateLifeHubState(candidate,{importMode:!!options.importMode,migrationInput:false,requireCore:true,strictCurrent:true});
     if(!strictCurrent.ok)return _candidateFailure('current-validation',strictCurrent,'current-validation');
-    var currentRepairs={};_changedDomains(original,candidate,false).forEach(function(domain){currentRepairs[domain]={before:Object.prototype.hasOwnProperty.call(original,domain)?_clone(original[domain]):undefined,after:Object.prototype.hasOwnProperty.call(candidate,domain)?_clone(candidate[domain]):undefined}});
-    return {ok:true,state:candidate,repairs:currentRepairs,repairedDomains:Object.keys(currentRepairs)};
+    var currentRepairs={};_changedDomains(original,candidate,false).forEach(function(domain){currentRepairs[domain]={before:Object.prototype.hasOwnProperty.call(original,domain)?_clone(original[domain]):undefined,after:Object.prototype.hasOwnProperty.call(candidate,domain)?_clone(candidate[domain]):undefined};if(financeAdaptation.codes[domain])currentRepairs[domain].code=financeAdaptation.codes[domain]});
+    return {ok:true,state:candidate,repairs:currentRepairs,repairedDomains:Object.keys(currentRepairs),repairCodes:financeAdaptation.codes};
   }
-  var historicalProfile=_recognizedHistoricalProfile(candidate);if(!historicalProfile)return _candidateFailure('history-validation',['state: does not match a recognized historical Life Hub shape'],'compatibility');
+  var historicalProfile=_recognizedHistoricalProfile(original);if(!historicalProfile)return _candidateFailure('history-validation',['state: does not match a recognized historical Life Hub shape'],'compatibility');
   Object.keys(DEFAULT_STATE||{}).forEach(function(domain){if(domain.indexOf('__')!==0&&candidate[domain]===undefined)candidate[domain]=_clone(DEFAULT_STATE[domain])});
   if(candidate.debtCharges===undefined)candidate.debtCharges=[];
   if(candidate.savingsWithdrawals===undefined)candidate.savingsWithdrawals=[];
   var financeCheck=_validateLegacyMoneyCompatibility(candidate);if(!financeCheck.ok)return _candidateFailure('compatibility-validation',financeCheck,'compatibility');
+  var exactFinanceCheck=_validateHistoricalFinanceCompatibilityV1(candidate);if(!exactFinanceCheck.ok)return _candidateFailure('compatibility-validation',exactFinanceCheck,'compatibility');
   var migrationInput=_clone(candidate);migrationInput.__dailyBasicsV1=false;migrationInput.__lifeHubV76=false;
   var legacy=validateLifeHubState(migrationInput,{importMode:!!options.importMode,migrationInput:true,requireCore:true,skipV75Validation:true});if(!legacy.ok)return _candidateFailure('legacy-validation',legacy,'compatibility');
   normalizeLifeHubHabits(candidate);
@@ -1231,8 +1297,8 @@ function prepareLifeHubCandidate(raw,options){
   if(typeof migrateLifeHubV75==='function')migrateLifeHubV75(candidate);
   if(typeof migrateLifeHubV76==='function')migrateLifeHubV76(candidate);
   var current=validateLifeHubState(candidate,{importMode:!!options.importMode,migrationInput:false,requireCore:true,strictCurrent:true});if(!current.ok)return _candidateFailure('current-validation',current,'current-validation');
-  var repairs={};_changedDomains(original,candidate,false).forEach(function(domain){repairs[domain]={before:Object.prototype.hasOwnProperty.call(original,domain)?_clone(original[domain]):undefined,after:Object.prototype.hasOwnProperty.call(candidate,domain)?_clone(candidate[domain]):undefined}});
-  return {ok:true,state:candidate,repairs:repairs,repairedDomains:Object.keys(repairs)};
+  var repairs={};_changedDomains(original,candidate,false).forEach(function(domain){repairs[domain]={before:Object.prototype.hasOwnProperty.call(original,domain)?_clone(original[domain]):undefined,after:Object.prototype.hasOwnProperty.call(candidate,domain)?_clone(candidate[domain]):undefined};if(financeAdaptation.codes[domain])repairs[domain].code=financeAdaptation.codes[domain]});
+  return {ok:true,state:candidate,repairs:repairs,repairedDomains:Object.keys(repairs),repairCodes:financeAdaptation.codes};
 }
 function prepareDailyBasicsCandidate(raw,options){return prepareLifeHubCandidate(raw,options)}
 function _prepareOrError(raw,options){var prepared=prepareLifeHubCandidate(raw,options);if(!prepared.ok){var error=new Error('Life Hub candidate preparation failed');error.code='data-validation';error.safeIssue=prepared.issue;error.validationCode=prepared.code;throw error}return prepared}
@@ -1337,36 +1403,36 @@ function _splitRecordMatches(record,data,deleted){return record.deleted===delete
 function _splitProofError(splitProof,rootDiagnostic,domain,issue){
   issue=issue||{};var diagnostic=typeof rootDiagnostic==='string'?{rootShape:rootDiagnostic}:rootDiagnostic||{},adapter=diagnostic.stage==='root-adapter',composed=splitProof==='composed-state-invalid';return _rootMetadataError('unsupported-root-blocked-incomplete-split',{rootShape:diagnostic.rootShape,splitProof:splitProof,diagnosticDomain:composed?issue.domain:domain,authority:'blocked-before-authority',stage:composed?issue.stage:adapter?'root-adapter':issue.stage||'split-metadata',field:composed?undefined:adapter?'state':issue.field||'state',fieldTemplate:composed?issue.fieldTemplate:undefined,reason:composed?undefined:adapter?diagnostic.reason:'Root metadata does not match the supported shape.',ruleCode:composed?issue.ruleCode:undefined,validationIssue:composed,errorCount:composed?issue.errorCount:undefined});
 }
+function _validatedSplitDomainDocumentV1(doc,rootDiagnostic){
+  var diagnostic=typeof rootDiagnostic==='string'?{rootShape:rootDiagnostic}:rootDiagnostic||{},domain=String(doc.id),retired=_retiredBooleanMarkerV1(domain),historical=_historicalDomainAdapterV1(domain),safeDomain=retired?'legacy-training-marker':historical?historical.diagnosticClass:_diagnosticDomain(domain);
+  if(!_validDomainName(domain)||!_knownSplitDomain(domain))throw _splitProofError('unknown-domain-id',diagnostic,'none',{stage:'domain-envelope'});
+  var raw;try{raw=doc.data()}catch(e){throw _splitProofError('document-clone-failed',diagnostic,safeDomain,{stage:'domain-envelope'})}
+  if(!raw||Object.prototype.toString.call(raw)!=='[object Object]')throw _splitProofError('raw-document-not-object',diagnostic,safeDomain,{stage:'domain-envelope'});
+  var record=Object.create(null);try{Object.keys(raw).forEach(function(key){var value=raw[key];record[key]=key==='updatedAt'&&value&&typeof value.toDate==='function'?value:_clone(value)})}catch(e){throw _splitProofError('document-clone-failed',diagnostic,safeDomain,{stage:'domain-envelope'})}
+  var compatibility=null;
+  if(retired){var retiredCompatibility=_retiredBooleanMarkerEnvelopeV1(record);if(!retiredCompatibility.ok)throw _splitProofError(retiredCompatibility.splitProof,diagnostic,'legacy-training-marker',{stage:'domain-envelope',field:'state'});compatibility=retiredCompatibility.kind}
+  else if(historical){var historicalCompatibility=_historicalDomainEnvelopeV1(domain,record);if(!historicalCompatibility.ok)throw _splitProofError(historicalCompatibility.splitProof,diagnostic,historical.diagnosticClass,{stage:'domain-envelope',field:'state'});compatibility=historicalCompatibility.kind;safeDomain=historicalCompatibility.diagnosticDomain}
+  else{
+    if(!_isPlainRecord(record)||!_knownSplitDomain(domain,record.data))throw _splitProofError('domain-envelope-invalid',diagnostic,safeDomain,{stage:'domain-envelope',field:'state.'+safeDomain});
+    if(!Object.prototype.hasOwnProperty.call(record,'revision'))throw _splitProofError('revision-metadata-missing',diagnostic,safeDomain,{stage:'domain-envelope',field:'state.'+domain});
+    if(!_journalHasOnly(record,['data','deleted','revision','schemaVersion','updatedAt','updatedBy'])||typeof record.deleted!=='boolean'||!Number.isSafeInteger(record.revision)||record.revision<1||!Number.isSafeInteger(record.schemaVersion)||record.schemaVersion<2||record.schemaVersion>LIFEHUB_SCHEMA_VERSION)throw _splitProofError('domain-envelope-invalid',diagnostic,safeDomain,{stage:'domain-envelope',field:'state.'+domain});
+    var hasData=Object.prototype.hasOwnProperty.call(record,'data');if(record.deleted?(!hasData||record.data!==null):(!hasData||record.data===undefined))throw _splitProofError('domain-envelope-invalid',diagnostic,safeDomain,{stage:'domain-envelope',field:'state.'+domain});
+    if(record.updatedAt!==undefined&&!_timestampText(record.updatedAt))throw _splitProofError('domain-envelope-invalid',diagnostic,safeDomain,{stage:'domain-envelope',field:'state.'+domain});
+    if(record.updatedBy!==undefined&&!_validJournalClientId(record.updatedBy))throw _splitProofError('domain-envelope-invalid',diagnostic,safeDomain,{stage:'domain-envelope',field:'state.'+domain});
+  }
+  if(!record.deleted){var valueCheck=_validateSplitDomainData(domain,record.data);if(!valueCheck.ok)throw _splitProofError('domain-value-invalid',diagnostic,safeDomain,valueCheck.issue)}
+  return {domain:domain,record:record,compatibility:compatibility,safeDomain:safeDomain};
+}
 function _composeAuthoritativeSplit(root,query,rootDiagnostic){
   var diagnostic=typeof rootDiagnostic==='string'?{rootShape:rootDiagnostic}:rootDiagnostic||{},rootShape=_fixedValue(diagnostic.rootShape,LIFEHUB_DIAGNOSTIC_ROOT_SHAPES,'not-applicable');
   if(!root||Object.prototype.toString.call(root)!=='[object Object]'||root.domainStorage!==true)throw _splitProofError('split-metadata-missing',diagnostic,'none');
   if(root.schemaVersion!==LIFEHUB_SCHEMA_VERSION)throw _splitProofError('split-protocol-version-unsupported',diagnostic,'none');
   var split={},revisions={},exists={},domainSchemas={},seen=Object.create(null),records=[];
-  try{query.forEach(function(doc){
-    var domain=String(doc.id),retired=_retiredBooleanMarkerV1(domain),historical=_historicalDomainAdapterV1(domain),safeDomain=retired?'legacy-training-marker':historical?historical.diagnosticClass:_diagnosticDomain(domain);
-    if(!_validDomainName(domain)||!_knownSplitDomain(domain))throw _splitProofError('unknown-domain-id',diagnostic,'none',{stage:'domain-envelope'});
-    var raw;try{raw=doc.data()}catch(e){throw _splitProofError('document-clone-failed',diagnostic,safeDomain,{stage:'domain-envelope'})}
-    if(!raw||Object.prototype.toString.call(raw)!=='[object Object]')throw _splitProofError('raw-document-not-object',diagnostic,safeDomain,{stage:'domain-envelope'});
-    var record=Object.create(null);try{Object.keys(raw).forEach(function(key){var value=raw[key];record[key]=key==='updatedAt'&&value&&typeof value.toDate==='function'?value:_clone(value)})}catch(e){throw _splitProofError('document-clone-failed',diagnostic,safeDomain,{stage:'domain-envelope'})}
-    records.push({domain:domain,record:record,compatibility:null});
-  })}catch(e){if(e&&e._lifeHubRootMetadata)throw e;throw _splitProofError('document-clone-failed',diagnostic,'none',{stage:'domain-envelope'})}
+  try{query.forEach(function(doc){records.push(_validatedSplitDomainDocumentV1(doc,diagnostic))})}catch(e){if(e&&e._lifeHubRootMetadata)throw e;throw _splitProofError('document-clone-failed',diagnostic,'none',{stage:'domain-envelope'})}
   records.forEach(function(item){
-    var domain=item.domain,record=item.record,retired=_retiredBooleanMarkerV1(domain),historical=_historicalDomainAdapterV1(domain),safeDomain=retired?'legacy-training-marker':historical?historical.diagnosticClass:_diagnosticDomain(domain);
+    var domain=item.domain,record=item.record,safeDomain=item.safeDomain;
     if(seen[domain])throw _splitProofError('split-generation-incoherent',diagnostic,safeDomain);
     seen[domain]=true;
-    if(retired){
-      var compatibility=_retiredBooleanMarkerEnvelopeV1(record);if(!compatibility.ok)throw _splitProofError(compatibility.splitProof,diagnostic,'legacy-training-marker',{stage:'domain-envelope',field:'state'});item.compatibility=compatibility.kind;
-    }else if(historical){
-      var historicalCompatibility=_historicalDomainEnvelopeV1(domain,record);if(!historicalCompatibility.ok)throw _splitProofError(historicalCompatibility.splitProof,diagnostic,historical.diagnosticClass,{stage:'domain-envelope',field:'state'});item.compatibility=historicalCompatibility.kind;safeDomain=historicalCompatibility.diagnosticDomain;
-    }else{
-      if(!_isPlainRecord(record)||!_knownSplitDomain(domain,record.data))throw _splitProofError('domain-envelope-invalid',diagnostic,safeDomain,{stage:'domain-envelope',field:'state.'+safeDomain});
-      if(!Object.prototype.hasOwnProperty.call(record,'revision'))throw _splitProofError('revision-metadata-missing',diagnostic,safeDomain,{stage:'domain-envelope',field:'state.'+domain});
-      if(!_journalHasOnly(record,['data','deleted','revision','schemaVersion','updatedAt','updatedBy'])||typeof record.deleted!=='boolean'||!Number.isSafeInteger(record.revision)||record.revision<1||!Number.isSafeInteger(record.schemaVersion)||record.schemaVersion<2||record.schemaVersion>LIFEHUB_SCHEMA_VERSION)throw _splitProofError('domain-envelope-invalid',diagnostic,safeDomain,{stage:'domain-envelope',field:'state.'+domain});
-      var hasData=Object.prototype.hasOwnProperty.call(record,'data');if(record.deleted?(!hasData||record.data!==null):(!hasData||record.data===undefined))throw _splitProofError('domain-envelope-invalid',diagnostic,safeDomain,{stage:'domain-envelope',field:'state.'+domain});
-      if(record.updatedAt!==undefined&&!_timestampText(record.updatedAt))throw _splitProofError('domain-envelope-invalid',diagnostic,safeDomain,{stage:'domain-envelope',field:'state.'+domain});
-      if(record.updatedBy!==undefined&&!_validJournalClientId(record.updatedBy))throw _splitProofError('domain-envelope-invalid',diagnostic,safeDomain,{stage:'domain-envelope',field:'state.'+domain});
-    }
-    if(!record.deleted){var valueCheck=_validateSplitDomainData(domain,record.data);if(!valueCheck.ok)throw _splitProofError('domain-value-invalid',diagnostic,safeDomain,valueCheck.issue)}
     var localRevision=_domainRevisions[domain];if(localRevision!==undefined&&(!_validJournalRevision(localRevision)||localRevision>record.revision))throw _splitProofError('split-generation-incoherent',diagnostic,safeDomain);
     if(_domainExists[domain]===false)throw _splitProofError('existence-metadata-mismatch',diagnostic,safeDomain);
     if(localRevision===record.revision){
@@ -1407,13 +1473,13 @@ function loadFromCloud(onDone){
     var transaction=_captureSyncTransactionState(),splitRecovery=null;
     Promise.all([_readLegacyRootMetadata(),_readDomainCollection()]).then(function(results){
       var rootResult=results[0],rootSnap=rootResult.snapshot,query=results[1],root=rootSnap&&rootSnap.exists?rootSnap.data():null,rootState=_classifyFetchedRootState(root),lastUpdated=root?_timestampText(root.updatedAt):null;
-      var cloudBase,effective,revisions={},exists={};
+      var cloudBase,effective,revisions={},exists={},domainSchemas={};
       if(rootState.kind==='unsupported'){
-        var authority=_composeAuthoritativeSplit(root,query,rootState.diagnostic);cloudBase=_clone(authority.cloudBase);effective=_overlayLocalSyncState(_clone(authority.cloudBase));revisions=authority.revisions;exists=authority.exists;
+        var authority=_composeAuthoritativeSplit(root,query,rootState.diagnostic);cloudBase=_clone(authority.cloudBase);effective=_overlayLocalSyncState(_clone(authority.cloudBase));revisions=authority.revisions;exists=authority.exists;domainSchemas=authority.domainSchemas;
       }else{
-        var legacy=rootState.state;cloudBase=_clone(legacy||{});effective=_clone(legacy||localCandidate);query.forEach(function(doc){var record=doc.data()||{};if(!_validDomainName(doc.id))return;exists[doc.id]=true;revisions[doc.id]=Number(record.revision||0);_applyDomain(cloudBase,doc.id,record);_applyDomain(effective,doc.id,record)});_overlayLocalSyncState(effective);
+        var legacy=rootState.state;cloudBase=_clone(legacy||{});effective=_clone(legacy||localCandidate);query.forEach(function(doc){var item=_validatedSplitDomainDocumentV1(doc,rootState.diagnostic),domain=item.domain,record=item.record;exists[domain]=true;revisions[domain]=record.revision;domainSchemas[domain]=record.schemaVersion;_applyDomain(cloudBase,domain,record);_applyDomain(effective,domain,record)});_overlayLocalSyncState(effective);
       }
-      var prepared=_prepareOrError(effective,{importMode:false,domainSchemas:rootState.kind==='unsupported'?authority.domainSchemas:undefined});Object.keys(prepared.repairs).forEach(function(domain){if(_syncConflicts[domain]){var conflictError=new Error('A prepared repair crossed an unresolved conflict');conflictError.code='data-validation';throw conflictError}});
+      var prepared=_prepareOrError(effective,{importMode:false,domainSchemas:domainSchemas});Object.keys(prepared.repairs).forEach(function(domain){if(_syncConflicts[domain]){var conflictError=new Error('A prepared repair crossed an unresolved conflict');conflictError.code='data-validation';throw conflictError}});
       STATE=prepared.state;_cloudData=_clone(cloudBase);_domainRevisions=revisions;_domainExists=exists;_domainSnapshotLoaded=true;_bootstrapCloudReadFailed=false;_lastCloudUpdatedAt=lastUpdated;
       Object.keys(prepared.repairs).forEach(function(domain){var has=Object.prototype.hasOwnProperty.call(STATE,domain);_queueDomain(domain,STATE[domain],!has,false)});
       _localSnapshots=_clone(STATE);if(rootState.kind==='unsupported')splitRecovery={snapshot:_captureSyncTransactionState(),rootReadFailedPrecondition:!!rootResult.issue,operation:'bootstrap',diagnostic:authority.diagnostic};_commitSyncRecordsOrRestore(transaction);_pendingSplitRecovery=null;_rootMetadataDisposition=rootState.kind==='unsupported'?'legacy-root-ignored-after-split-validation':rootState.disposition;if(rootResult.issue)_setCloudIssue(rootResult.issue,'bootstrap',Object.assign({rootMetadata:true,area:'Root metadata'},rootState.kind==='unsupported'?authority.diagnostic:rootState.diagnostic));else _clearRootMetadataIssue();_updateSyncPresentation();done();
@@ -1451,9 +1517,9 @@ function _refreshFromCloud(recoveryOperation){
   var refreshRollback=null,splitRecovery=null;
   if(!_syncReady||!_firebaseReady||!syncDoc||!_authUser||_syncWriting)return Promise.resolve(false);
   return Promise.all([_readLegacyRootMetadata(),_readDomainCollection()]).then(function(results){
-    var rootResult=results[0],query=results[1],rootSnap=rootResult.snapshot,root=rootSnap&&rootSnap.exists?rootSnap.data():null,rootState=_classifyFetchedRootState(root),splitAuthority=rootState.kind==='unsupported'?_composeAuthoritativeSplit(root,query,rootState.diagnostic):null;
+    var rootResult=results[0],query=results[1],rootSnap=rootResult.snapshot,root=rootSnap&&rootSnap.exists?rootSnap.data():null,rootState=_classifyFetchedRootState(root),splitAuthority=rootState.kind==='unsupported'?_composeAuthoritativeSplit(root,query,rootState.diagnostic):null,domainSchemas=splitAuthority?splitAuthority.domainSchemas:{};
     var incoming=[],refreshRecords=[];
-    if(splitAuthority)splitAuthority.records.forEach(function(item){refreshRecords.push({domain:item.domain,record:item.record})});else query.forEach(function(doc){refreshRecords.push({domain:doc.id,record:doc.data()||{}})});
+    if(splitAuthority)splitAuthority.records.forEach(function(item){refreshRecords.push({domain:item.domain,record:item.record})});else query.forEach(function(doc){var item=_validatedSplitDomainDocumentV1(doc,rootState.diagnostic);domainSchemas[item.domain]=item.record.schemaVersion;refreshRecords.push({domain:item.domain,record:item.record})});
     // Validate and normalize every incoming Habit domain before applying any
     // remote changes, so one malformed record cannot partially mutate state.
     refreshRecords.forEach(function(item){
@@ -1492,7 +1558,7 @@ function _refreshFromCloud(recoveryOperation){
     });
     _domainSnapshotLoaded=true;
     if(changed){
-      var prepared=_prepareOrError(candidate,{importMode:false,domainSchemas:splitAuthority?splitAuthority.domainSchemas:undefined});STATE=prepared.state;Object.keys(prepared.repairs).forEach(function(domain){if(_syncConflicts[domain]){var conflictError=new Error('A prepared repair crossed an unresolved conflict');conflictError.code='data-validation';throw conflictError}var has=Object.prototype.hasOwnProperty.call(STATE,domain);_queueDomain(domain,STATE[domain],!has,false);if(changedDomains.indexOf(domain)===-1)changedDomains.push(domain)});
+      var prepared=_prepareOrError(candidate,{importMode:false,domainSchemas:domainSchemas});STATE=prepared.state;Object.keys(prepared.repairs).forEach(function(domain){if(_syncConflicts[domain]){var conflictError=new Error('A prepared repair crossed an unresolved conflict');conflictError.code='data-validation';throw conflictError}var has=Object.prototype.hasOwnProperty.call(STATE,domain);_queueDomain(domain,STATE[domain],!has,false);if(changedDomains.indexOf(domain)===-1)changedDomains.push(domain)});
       _domainKeys(STATE).forEach(function(domain){if(!_domainExists[domain]&&!_pendingDomains[domain]&&!_syncConflicts[domain])_queueDomain(domain,STATE[domain],false,false)});_localSnapshots=_clone(STATE);
     }
     if(splitAuthority)splitRecovery={snapshot:_captureSyncTransactionState(),rootReadFailedPrecondition:!!rootResult.issue,operation:operation,diagnostic:splitAuthority.diagnostic};_commitSyncRecordsOrRestore(refreshRollback);_pendingSplitRecovery=null;_rootMetadataDisposition=rootState.kind==='unsupported'?'legacy-root-ignored-after-split-validation':rootState.disposition;
