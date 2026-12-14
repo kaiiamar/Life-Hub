@@ -1,7 +1,6 @@
 // NAVIGATION
 // ============================================================
 var activeWeek=localDateKey(habitWeekStart(new Date()));
-var goalFilter='all';
 var metricCharts={};
 
 // Global keyboard support for div-based buttons (role="button").
@@ -140,109 +139,8 @@ function gratitudeStats(days){
   return {entryDays:entryDays,entries:entries};
 }
 
-// Auto-link goal progress to real data sources
-function getGoalSource(g){
-  if(!g||g.manualOverride)return {source:'manual',progress:g.progress||0};
-  var name=(g.name||'').toLowerCase();
-  var cat=g.cat;
-  var unit=(g.unit||'').toLowerCase();
-  var dir=g.direction;
-
-  // Finance — debt (down + £ + debt keywords)
-  if(cat==='Finance'&&dir==='down'&&(unit==='£'||unit==='\u00a3')&&/debt|credit|loan|klarna|chase|amex|bnpl/i.test(name)){
-    var total=(STATE.debts||[]).reduce(function(s,d){return s+Number(d.balance||0)},0);
-    return {source:'debt',progress:total,label:'🔗 Linked to Debts'};
-  }
-  // Finance — savings/house deposit (up + £ + save keywords)
-  if(cat==='Finance'&&dir==='up'&&(unit==='£'||unit==='\u00a3')&&/save|saving|deposit|fund|house|emergency|thailand/i.test(name)){
-    // Try matching name to a specific savings goal or account first
-    var nameWords=name.split(/\s+/);
-    var matchedGoal=(STATE.savingsGoals||[]).find(function(sg){
-      var sgName=(sg.name||'').toLowerCase();
-      return nameWords.some(function(w){return w.length>3&&sgName.indexOf(w)!==-1});
-    });
-    if(matchedGoal)return {source:'savings-goal',progress:Number(matchedGoal.current||0),label:'🔗 Linked to Savings'};
-    var matchedAccount=(STATE.accounts||[]).find(function(a){
-      var aName=(a.name||'').toLowerCase();
-      return nameWords.some(function(w){return w.length>3&&aName.indexOf(w)!==-1});
-    });
-    if(matchedAccount)return {source:'account',progress:Number(matchedAccount.balance||0),label:'🔗 Linked to Accounts'};
-    // Fallback: sum of all money saved entries
-    var saved=((STATE.metrics||{}).moneySaved||[]).reduce(function(s,m){return s+Number(m.amount||0)},0);
-    return {source:'moneySaved',progress:saved,label:'🔗 Linked to Money saved'};
-  }
-  // Fitness — weight (kg + down)
-  if(cat==='Fitness'&&unit==='kg'&&dir==='down'){
-    var weights=((STATE.metrics||{}).weight||[]);
-    if(weights.length){
-      var latest=weights.slice().sort(function(a,b){return a.date.localeCompare(b.date)}).pop();
-      return {source:'weight',progress:Number(latest.value),label:'🔗 Linked to Weight log'};
-    }
-    return {source:'weight',progress:g.progress||0};
-  }
-  // Fitness — run time PB (min + down + distance keyword)
-  if(cat==='Fitness'&&unit==='min'&&dir==='down'&&/5k|10k|run/i.test(name)){
-    var targetDist=/10k/i.test(name)?10:5;
-    var tol=targetDist===10?0.5:0.3;
-    var runs=((STATE.metrics||{}).run||[]).filter(function(r){return r.time&&r.distance&&Math.abs(Number(r.distance)-targetDist)<=tol});
-    if(runs.length){
-      var best=runs.reduce(function(b,r){
-        var ap=r.time.split(':');var bp=b.time.split(':');
-        var am=Number(ap[0]||0)+Number(ap[1]||0)/60;
-        var bm=Number(bp[0]||0)+Number(bp[1]||0)/60;
-        return am<bm?r:b;
-      },runs[0]);
-      var parts=best.time.split(':');
-      var mins=Number(parts[0]||0)+Number(parts[1]||0)/60;
-      return {source:'run',progress:Math.round(mins*10)/10,label:'🔗 Linked to Runs'};
-    }
-    return {source:'run',progress:g.progress||0};
-  }
-  // Fitness — half marathon distance (km + up + half marathon)
-  if(cat==='Fitness'&&unit==='km'&&dir==='up'&&/half marathon|marathon/i.test(name)){
-    var longest=((STATE.metrics||{}).run||[]).reduce(function(b,r){return Number(r.distance||0)>b?Number(r.distance||0):b},0);
-    return {source:'run-distance',progress:longest,label:'🔗 Linked to Runs'};
-  }
-  // Fitness — sessions count (sessions + up)
-  if(cat==='Fitness'&&dir==='up'&&/session|hyrox|gym|workout/i.test(name)){
-    var count=(STATE.workouts||[]).length;
-    return {source:'workouts',progress:count,label:'🔗 Linked to Training'};
-  }
-  // Fitness — consistent months (months + up)
-  if(cat==='Finance'&&dir==='up'&&/month/i.test(name)&&/save|invest/i.test(name)){
-    // Count months with at least one moneySaved entry
-    var moneySaved=((STATE.metrics||{}).moneySaved||[]);
-    var monthsSet={};
-    moneySaved.forEach(function(m){if(m.date){monthsSet[m.date.slice(0,7)]=true}});
-    return {source:'save-streak',progress:Object.keys(monthsSet).length,label:'🔗 Linked to Money saved'};
-  }
-  return {source:'manual',progress:g.progress||0};
-}
-
-function goalPct(g){
-  var src=getGoalSource(g);
-  var progress=src.progress;
-  if(progress===undefined||progress===null)return 0;
-  if(g.direction==='up'){
-    if(!g.target)return 0;
-    return Math.min(100,Math.round((progress/g.target)*100));
-  }
-  if(g.direction==='down'){
-    // Target is the "finish line" you want progress to reach (e.g. 0 for debt free, 80 for weight)
-    // startProgress is where you began
-    var start=g.startProgress||g.initialProgress||progress;
-    var target=Number(g.target)||0;
-    // If already at or below target, 100%
-    if(progress<=target)return 100;
-    // If start is below or equal to target, can't compute meaningful %
-    if(start<=target)return 0;
-    return Math.min(100,Math.max(0,Math.round(((start-progress)/(start-target))*100)));
-  }
-  return 0;
-}
 function pbarColor(p){return p>=80?'#6b9e7a':p>=50?'#c9973a':'var(--accent)'}
 function daysLeft(dl){return Math.ceil((new Date(dl)-new Date())/86400000)}
-function statusBadge(g){var p=goalPct(g);var dl=daysLeft(g.deadline);if(p>=100)return '<span class="badge badge-done">Done</span>';if(dl<0)return '<span class="badge">Past target date</span>';if(dl<30&&p<70)return '<span class="badge">Target approaching</span>';if(p>0)return '<span class="badge badge-track">On track</span>';return '<span class="badge badge-pend">Not started</span>'}
 // Canonical habit cadence engine. Every habit surface should use these
 // helpers so daily, weekly, fortnightly, and monthly progress agree.
 var HABIT_FORTNIGHT_ANCHOR='2024-01-01'; // A stable Monday anchor.
@@ -405,9 +303,6 @@ function habitStreak(h){
 function habitTargetPerWeek(h){var f=habitFrequency(h);if(f==='daily')return 7;if(/^\d+x\/week$/.test(f))return habitFrequencyTarget(f);if(f==='weekly')return 1;if(f==='fortnightly')return 0.5;if(f==='monthly')return 7/30;return 7}
 function habitWeekPct(h,wk){return habitStatsForDays([h],habitWeekDays(wk),habitAddDays(habitWeekStart(wk),6)).pct}
 
-// The roadmap feature was removed. Finance and navigation flows still call
-// refreshRoadmapLiveCards(); keep a no-op stub so those calls don't throw.
-function refreshRoadmapLiveCards(){}
 
 // Chart.js (~200KB) is only needed on Insights, Training-body and Finance.
 // Load it on demand the first time one of those views renders, then run the
@@ -462,7 +357,6 @@ function nav(page,onComplete){
     var mTitle=document.getElementById('mobile-title');if(mTitle)mTitle.textContent=titles[page]||'';
     closeSidebar();
     renderPage(page);
-    if(page==='roadmap')refreshRoadmapLiveCards();
     window.scrollTo({top:0,behavior:'smooth'});
     if(typeof onComplete==='function')setTimeout(onComplete,0);
   }
@@ -485,7 +379,7 @@ function subNav(section,tab,trigger){
   pages.forEach(function(page){page.classList.remove('active')});
   if(activeButton){activeButton.classList.add('active');activeButton.setAttribute('aria-selected','true');activeButton.setAttribute('tabindex','0')}
   var spEl=document.getElementById(section+'-'+tab);if(spEl)spEl.classList.add('active');
-  if(section==='finance'){renderFinance(tab);if(typeof Chart==='undefined')ensureChartJs(function(){renderFinance(tab)});if(tab!=='overview')refreshRoadmapLiveCards()}
+  if(section==='finance'){renderFinance(tab);if(typeof Chart==='undefined')ensureChartJs(function(){renderFinance(tab)})}
   if(section==='workout'){if(tab==='calendar'&&typeof renderTrainingCalendar==='function')renderTrainingCalendar();if(tab==='history')renderAllWorkouts();if(tab==='body'){renderTrainingBody();if(typeof Chart==='undefined')ensureChartJs(renderTrainingBody)}if(tab==='fuel')renderTrainingFuel();if(tab==='overview')renderTrainingOverview()}
   if(section==='review'){if(tab==='monthly')renderMonthlyReview()}
   if(section==='lists'){var addBtn=document.getElementById('lists-add-btn');if(tab==='watch'){renderWatchlist();if(addBtn)addBtn.setAttribute('onclick',"openModal('addWatchItem')")}else if(tab==='wish'){renderWishlist();if(addBtn)addBtn.setAttribute('onclick',"openModal('addWishItem')")}}
@@ -495,7 +389,7 @@ function trainingTabKeydown(event){
   if(['ArrowLeft','ArrowRight','Home','End'].indexOf(event.key)===-1)return;var tabs=Array.prototype.slice.call(document.querySelectorAll('#page-workout .page-tab[data-tab]')),index=tabs.indexOf(event.currentTarget),next=index;if(event.key==='Home')next=0;else if(event.key==='End')next=tabs.length-1;else if(event.key==='ArrowRight')next=(index+1)%tabs.length;else next=(index-1+tabs.length)%tabs.length;event.preventDefault();var target=tabs[next];if(target){target.focus();subNav('workout',target.getAttribute('data-tab'),target)}
 }
 
-function renderPage(page){if(page==='planner')renderPlanner();if(page==='dashboard')renderDashboard();if(page==='goals')renderGoals();if(page==='habits')renderHabits();if(page==='workout'){renderWorkout();var bodyTab=document.getElementById('workout-body');if(bodyTab&&bodyTab.classList.contains('active')&&typeof Chart==='undefined')ensureChartJs(renderTrainingBody)}if(page==='finance'){renderFinance('plan');if(typeof Chart==='undefined')ensureChartJs(function(){renderFinance('plan')})}if(page==='review')renderReview();if(page==='relationships')renderRelationships();if(page==='gratitude')renderGratitude();if(page==='lists'){renderWatchlist();renderWishlist()}if(page==='skincare')renderSkincare();if(page==='tasks')renderTasksArchive();if(page==='winter-arc'&&typeof renderWinterArcPage==='function')renderWinterArcPage();}
+function renderPage(page){if(page==='planner')renderPlanner();if(page==='dashboard')renderDashboard();if(page==='habits')renderHabits();if(page==='workout'){renderWorkout();var bodyTab=document.getElementById('workout-body');if(bodyTab&&bodyTab.classList.contains('active')&&typeof Chart==='undefined')ensureChartJs(renderTrainingBody)}if(page==='finance'){renderFinance('plan');if(typeof Chart==='undefined')ensureChartJs(function(){renderFinance('plan')})}if(page==='review')renderReview();if(page==='relationships')renderRelationships();if(page==='gratitude')renderGratitude();if(page==='lists'){renderWatchlist();renderWishlist()}if(page==='skincare')renderSkincare();if(page==='tasks')renderTasksArchive();if(page==='winter-arc'&&typeof renderWinterArcPage==='function')renderWinterArcPage();}
 
 var sidebarReturnFocus=null;
 function setSidebarOpen(open){

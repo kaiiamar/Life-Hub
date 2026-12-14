@@ -587,26 +587,6 @@ loadFromCloud(function(){
   // reader compares `focusDate` for exact equality with a specific day, so a
   // stale stamp changes nothing they render. `doneAt` stays the field that
   // decides which day a completion counts toward.
-  // Auto-correct "debt free" type goals: target should be 0, startProgress = initial debt total
-  (STATE.goals||[]).forEach(function(go){
-    var name=(go.name||'').toLowerCase();
-    if(go.cat==='Finance'&&go.direction==='down'&&/debt free|pay off|clear debt/i.test(go.name)){
-      // Set target to 0 (debt free means 0 debt)
-      if(go.target!==0)go.target=0;
-      // Set startProgress from sum of debt starting balances
-      if(!go.startProgress){
-        var startSum=(STATE.debts||[]).reduce(function(s,d){return s+Number(d.startingBalance||d.balance||0)},0);
-        go.startProgress=startSum;
-      }
-    }
-  });
-  // Seed startProgress for auto-linked goals that track 'down' (so % calc works)
-  (STATE.goals||[]).forEach(function(go){
-    if(!go.startProgress&&go.direction==='down'&&typeof getGoalSource==='function'){
-      var s=getGoalSource(go);
-      if(s.source!=='manual')go.startProgress=s.progress||go.progress||go.target*2;
-    }
-  });
   // Initialise current retained data without deleting or seeding retired domains.
   if(!STATE.reviews.quarterly)STATE.reviews.quarterly={};
   if(!STATE.roadmapChecklist)STATE.roadmapChecklist={};

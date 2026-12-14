@@ -258,10 +258,6 @@ function buildDashboardViewModel(){
   if(now.getDate()>=monthEnd-2&&!hasReview){
     attention.push({icon:'🌙',title:'Monthly reflection is available',body:'A short review can close the month when you are ready.',cta:'Open reviews',action:"nav('review')"});
   }
-  var targetSoon=(STATE.goals||[]).filter(function(goal){return goal&&!goal.done&&goal.deadline}).map(function(goal){return {goal:goal,days:Math.ceil((new Date(goal.deadline+'T12:00:00')-new Date(todayKey+'T12:00:00'))/86400000)}}).filter(function(item){return item.days>=-30&&item.days<=30}).sort(function(a,b){return a.days-b.days})[0];
-  if(targetSoon){
-    attention.push({icon:'🎯',title:targetSoon.goal.name,body:targetSoon.days<0?'Target date was '+fmtDate(targetSoon.goal.deadline)+'. Revisit it when useful.':targetSoon.days+' days until the target date.',cta:'Open goals',action:"nav('goals')"});
-  }
   if(margin<0){
     attention.push({icon:'🧮',title:'Monthly plan has a '+fmtMoney(Math.abs(margin))+' gap',body:'Income and recurring expenses currently do not balance.',cta:'Review finance',action:"nav('finance')"});
   }
@@ -274,7 +270,6 @@ function buildDashboardViewModel(){
   var latestGratitude=(STATE.gratitude||[]).slice().sort(function(a,b){return String(b.date||'').localeCompare(String(a.date||''))})[0]||null;
   var upcoming=[];
   (STATE.trainingEvents||[]).filter(function(event){return event&&event.date>=todayKey&&!(typeof isRetired75TrainingEvent==='function'&&isRetired75TrainingEvent(event))}).sort(function(a,b){return a.date.localeCompare(b.date)}).slice(0,2).forEach(function(event){upcoming.push({icon:'🏁',title:event.name||'Training event',detail:fmtDate(event.date),date:event.date,action:"nav('workout')"})});
-  (STATE.goals||[]).filter(function(goal){return goal&&!goal.done&&goal.deadline&&goal.deadline>=todayKey}).sort(function(a,b){return a.deadline.localeCompare(b.deadline)}).slice(0,2).forEach(function(goal){upcoming.push({icon:'🎯',title:goal.name,detail:'Target '+fmtDate(goal.deadline),date:goal.deadline,action:"nav('goals')"})});
   upcoming.sort(function(a,b){return String(a.date||'').localeCompare(String(b.date||''))});
 
   return {
@@ -333,7 +328,7 @@ function renderDashboardAttention(view){
 
 function renderDashboardUpcoming(view){
   var el=document.getElementById('dashboard-upcoming-list');if(!el)return;
-  if(!view.upcoming.length){el.innerHTML='<div class="dashboard-clear-state"><span aria-hidden="true">🗓️</span><div><strong>Open horizon.</strong><p>Future goals and events will appear here.</p></div></div>';return}
+  if(!view.upcoming.length){el.innerHTML='<div class="dashboard-clear-state"><span aria-hidden="true">🗓️</span><div><strong>Open horizon.</strong><p>Future events will appear here.</p></div></div>';return}
   el.innerHTML=view.upcoming.map(function(item){return '<button class="dashboard-upcoming-item" onclick="'+item.action+'"><span aria-hidden="true">'+item.icon+'</span><span><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.detail)+'</small></span><span aria-hidden="true">→</span></button>'}).join('');
 }
 
@@ -426,70 +421,6 @@ function checkAllDoneToday(){
   },350);
 }
 
-// GOALS (simplified)
-function renderGoals(){var catColors={Finance:'#6E93AE',Fitness:'#B0563C',Career:'#C98A2D',Personal:'#3F5A44'};var all=STATE.goals||[];var doneCount=all.filter(function(g){return g.done}).length;var total=all.length;var pct=total>0?Math.round(doneCount/total*100):0;var sumEl=document.getElementById('goals-summary');if(sumEl&&total>0){var sh='<div style="display:flex;gap:12px;flex-wrap:wrap">';
-/* Overall progress card */
-sh+='<div class="card" style="flex:1;min-width:200px;padding:14px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap"><div style="font-size:13px;font-weight:500;color:var(--text2)">'+doneCount+' of '+total+' goals completed</div><div style="flex:1;min-width:120px;height:6px;background:var(--bg4);border-radius:3px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:var(--mint);border-radius:3px;transition:width .4s"></div></div><span style="font-size:13px;font-weight:600;color:var(--mint)">'+pct+'%</span></div>';
-/* Category breakdown */
-var cats=['Finance','Fitness','Career','Personal'];
-sh+='<div class="card" style="min-width:200px;padding:14px 20px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">';
-cats.forEach(function(c){var catAll=all.filter(function(g){return g.cat===c});var catDone=catAll.filter(function(g){return g.done}).length;if(catAll.length>0)sh+='<div style="text-align:center"><div style="font-size:16px;font-family:var(--serif);font-weight:600;color:'+(catColors[c]||'var(--accent)')+'">'+catDone+'/'+catAll.length+'</div><div style="font-size:9px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em">'+c+'</div></div>'});
-sh+='</div></div>';
-/* the flex row is now closed; Up next renders as its own full-width row */
-/* Up next — most urgent undone goal */
-var upcoming=all.filter(function(g){return !g.done&&g.deadline}).sort(function(a,b){return a.deadline.localeCompare(b.deadline)});
-if(upcoming.length){var ug=upcoming[0];var udl=daysLeft(ug.deadline);var pastTarget=udl<0;sh+='<div style="background:linear-gradient(135deg,#fdf6e8,#f2e8d8);border:1.5px solid var(--gold);border-radius:var(--radius);padding:12px 18px;margin-top:12px;display:flex;align-items:center;gap:12px"><div style="font-size:22px">🎯</div><div style="flex:1;min-width:0"><div style="font-size:10px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--gold)">Up next</div><div style="font-size:14px;font-weight:600;margin-top:2px">'+ug.name+'</div></div><div style="text-align:right;flex-shrink:0"><div style="font-size:13px;font-weight:600;color:'+(pastTarget?'var(--text3)':'var(--text)')+'">'+(pastTarget?'target was '+fmtDate(ug.deadline):udl+' days left')+'</div>'+(pastTarget?'':'<div style="font-size:10px;color:var(--text3)">'+fmtDate(ug.deadline)+'</div>')+'</div></div>'}
-sumEl.innerHTML=sh}else if(sumEl){sumEl.innerHTML=''}
-var filtered=all;if(goalFilter==='Done')filtered=all.filter(function(g){return g.done});else if(goalFilter==='Active')filtered=all.filter(function(g){return !g.done});else if(goalFilter!=='all')filtered=all.filter(function(g){return g.cat===goalFilter});
-var el=document.getElementById('goals-container');if(!el)return;if(!filtered.length){el.innerHTML='<div class="empty"><div class="empty-icon">\ud83c\udfaf</div>'+(total>0?'No goals match this filter':'No goals yet. Add one!')+'</div>';return}
-el.innerHTML=filtered.map(function(go){var isDone=go.done;var dl=daysLeft(go.deadline);var col=catColors[go.cat]||'var(--accent)';var overdue=!isDone&&dl<0;
-var h='<div class="card goal-item" style="position:relative;margin-bottom:12px;border-left:4px solid '+col+';'+(isDone?'opacity:0.65;':'')+'">';
-/* Actions — pinned top-right */
-h+='<div class="goal-actions"><button class="btn btn-sm btn-ghost" onclick="openModal(\'editGoal\',\''+go.id+'\')" title="Edit">✎</button><button class="btn btn-sm btn-danger" onclick="deleteGoal(\''+go.id+'\')" title="Delete">×</button></div>';
-h+='<div style="display:flex;align-items:flex-start;gap:14px">';
-/* Tickbox */
-h+='<div onclick="toggleGoalDone(\''+go.id+'\')" role="button" tabindex="0" aria-label="Toggle goal complete" style="width:28px;height:28px;border-radius:50%;border:2px solid '+(isDone?'var(--mint)':col)+';cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:2px;transition:all .15s;background:'+(isDone?'var(--mint)':'transparent')+'">'+(isDone?'<span style="color:#fff;font-size:14px;font-weight:700">✓</span>':'')+'</div>';
-/* Content */
-h+='<div style="flex:1;min-width:0"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px"><span class="badge badge-'+go.badge+'">'+go.cat+'</span>';
-if(isDone)h+='<span class="badge badge-done">Done</span>';
-else if(overdue)h+='<span class="badge">Past target date</span>';
-h+='</div>';
-h+='<div style="font-size:15px;font-weight:600;'+(isDone?'text-decoration:line-through;color:var(--text3)':'')+'">'+go.name+'</div>';
-if(go.desc)h+='<div style="font-size:12px;color:var(--text2);margin-top:3px;'+(isDone?'text-decoration:line-through':'')+'">'+go.desc+'</div>';
-/* Deadline */
-if(go.deadline){h+='<div style="font-size:11px;margin-top:6px;color:var(--text3)">📅 '+(isDone?'Completed':(overdue?'Target was '+fmtDate(go.deadline):'Due '+fmtDate(go.deadline)+(dl>0?' · '+dl+' days left':'')))+'</div>'}
-/* Live progress + linked badge */
-var srcInfo=getGoalSource(go);
-var livePct=goalPct(go);
-var progressDisplay=srcInfo.source!=='manual'?srcInfo.progress:go.progress;
-h+='<div style="margin-top:10px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="font-size:11px;color:var(--text2);font-weight:500">'+progressDisplay+(go.unit||'')+' / '+go.target+(go.unit||'')+'</span><span style="font-size:11px;font-weight:600;color:'+pbarColor(livePct)+'">'+livePct+'%</span></div><div class="u-bar" role="progressbar" aria-valuenow="'+livePct+'" aria-valuemin="0" aria-valuemax="100" aria-label="'+escapeHtml(go.name)+' progress"><div class="u-bar-fill" style="width:'+livePct+'%;background:'+pbarColor(livePct)+'"></div></div>';
-if(srcInfo.label)h+='<div style="font-size:10px;color:var(--mint);margin-top:4px;font-weight:500">'+srcInfo.label+'</div>';
-h+='</div>';
-/* Sub-steps (item 10) */
-var subs=go.subGoals||[];
-var subsDone=subs.filter(function(s){return s.done}).length;
-h+='<div class="goal-substeps"><div class="goal-substeps-head"><span>Steps</span><span style="display:flex;align-items:center;gap:8px">'+(subs.length?'<span class="goal-substeps-count">'+subsDone+'/'+subs.length+'</span>':'')+'<button class="goal-breakdown-btn" data-goal="'+go.id+'" onclick="breakDownGoal(\''+go.id+'\')" title="Suggest steps with AI">✨ Break it down</button></span></div>';
-if(subs.length){
-  h+=subs.map(function(s,si){
-    return '<div class="goal-substep'+(s.done?' done':'')+'">'
-      +'<div class="goal-substep-tick" onclick="toggleGoalSubStep(\''+go.id+'\','+si+')" role="button" tabindex="0" aria-label="Toggle step: '+escapeHtml(s.text)+'">'+(s.done?'✓':'')+'</div>'
-      +'<span class="goal-substep-text">'+escapeHtml(s.text)+'</span>'
-      +'<button class="goal-substep-del" onclick="deleteGoalSubStep(\''+go.id+'\','+si+')" title="Remove" aria-label="Remove step">×</button>'
-      +'</div>';
-  }).join('');
-}
-h+='<div class="goal-substep-add-row">'
-  +'<input type="text" class="goal-substep-add-input" id="goal-substep-input-'+go.id+'" placeholder="Add a step…" onkeydown="if(event.key===\'Enter\')addGoalSubStep(\''+go.id+'\')">'
-  +'<button class="goal-substep-add-btn" onclick="addGoalSubStep(\''+go.id+'\')">+</button>'
-  +'</div>';
-h+='</div>';
-h+='</div></div></div>';return h}).join('')}
-function filterGoals(cat,btn){goalFilter=cat;document.querySelectorAll('#goal-filters .filter-btn').forEach(function(b){b.classList.remove('active')});btn.classList.add('active');renderGoals()}
-function toggleGoalDone(id){var goal=STATE.goals.find(function(x){return x.id===id});if(!goal)return;var wasDone=goal.done;goal.done=!goal.done;if(goal.done)goal.progress=goal.target;saveState();renderGoals();if(!wasDone&&goal.done){fireConfetti({count:150,duration:3000});showCelebrationToast('Goal complete: '+goal.name,'🎯')}}
-function saveGoal(){var name=((document.getElementById('m-gname')||{}).value||'').trim();if(!name)return;var cat=(document.getElementById('m-gcat')||{}).value||'Personal';var badges={Finance:'fin',Fitness:'fit',Career:'car',Personal:'per'};var target=Number((document.getElementById('m-gtarget')||{}).value)||100;var unit=(document.getElementById('m-gunit')||{}).value||'%';var direction=(document.getElementById('m-gdir')||{}).value||'up';STATE.goals.push({id:g(),name:name,cat:cat,badge:badges[cat]||'per',desc:(document.getElementById('m-gdesc')||{}).value||'',target:target,unit:unit,direction:direction,deadline:(document.getElementById('m-gdeadline')||{}).value||'2026-12-31',progress:direction==='up'?0:target*2,done:false,subGoals:[]});saveState();closeModal();renderGoals()}
-function updateGoalProgress(id){var goal=STATE.goals.find(function(x){return x.id===id});if(!goal)return;var wasDone=goalPct(goal)>=100;goal.progress=Number((document.getElementById('m-gprogress')||{}).value)||0;saveState();closeModal();renderGoals();if(!wasDone&&goalPct(goal)>=100){fireConfetti({count:150,duration:3000});showCelebrationToast('Goal complete: '+goal.name,'🎯')}}
-function editGoalSave(id){var goal=STATE.goals.find(function(x){return x.id===id});if(!goal)return;goal.name=(document.getElementById('m-gname')||{}).value||goal.name;goal.deadline=(document.getElementById('m-gdeadline')||{}).value||goal.deadline;goal.desc=(document.getElementById('m-gdesc')||{}).value||'';var cat=(document.getElementById('m-gcat')||{}).value;if(cat){goal.cat=cat;var badges={Finance:'fin',Fitness:'fit',Career:'car',Personal:'per'};goal.badge=badges[cat]||goal.badge}var manualEl=document.getElementById('m-gmanual');if(manualEl){goal.manualOverride=manualEl.value==='1';if(goal.manualOverride){var p=document.getElementById('m-gprogress');if(p&&p.value!=='')goal.progress=Number(p.value)}}saveState();closeModal();renderGoals()}
-function deleteGoal(id){confirmDelete('Delete this goal?',function(){STATE.goals=STATE.goals.filter(function(g){return g.id!==id});saveState();renderGoals()})}
 function saveMetric(type){
   if(!STATE.metrics)STATE.metrics={};var snapshot=typeof _clone==='function'?_clone(STATE):JSON.parse(JSON.stringify(STATE));
   var date=(document.getElementById('m-mdate')||{}).value||localDateKey(new Date());var note=(document.getElementById('m-mnote')||{}).value||'';var entry={id:g(),date:date};
@@ -629,35 +560,6 @@ function openInsights(){
 
 // ── LIFE TAB ──
 function renderLifeTab(){
-  // Goals snapshot — top 3 in-progress with progress bars
-  var gSnapEl=document.getElementById('dash-goals-snapshot');
-  if(gSnapEl){
-    var active=(STATE.goals||[]).filter(function(g){return !g.done});
-    var top3=active.slice().sort(function(a,b){
-      var ad=a.deadline||'9999-12-31',bd=b.deadline||'9999-12-31';
-      return ad.localeCompare(bd)||goalPct(b)-goalPct(a);
-    }).slice(0,3);
-    if(!top3.length){
-      gSnapEl.innerHTML='<div class="empty" style="padding:20px 0">No active goals. <a href="#" onclick="nav(\'goals\');return false" style="color:var(--accent-dark)">Set one →</a></div>';
-    }else{
-      gSnapEl.innerHTML=top3.map(function(go){
-        var pct=goalPct(go);
-        var src=getGoalSource(go);
-        var progressDisplay=src.source!=='manual'?src.progress:go.progress;
-        return '<div style="padding:10px 0;border-bottom:1px solid var(--border)">'
-          +'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">'
-            +'<div style="font-size:13px;font-weight:500">'+escapeHtml(go.name)+'</div>'
-            +'<span style="font-size:11px;font-weight:600;color:'+pbarColor(pct)+'">'+pct+'%</span>'
-          +'</div>'
-          +'<div style="display:flex;justify-content:space-between;align-items:center;gap:10px">'
-            +'<div class="pbar-wrap" style="flex:1;margin:0"><div class="pbar" style="width:'+pct+'%;background:'+pbarColor(pct)+'"></div></div>'
-            +'<span style="font-size:11px;color:var(--text2);white-space:nowrap">'+progressDisplay+(go.unit||'')+' / '+go.target+(go.unit||'')+'</span>'
-          +'</div>'
-          +'</div>';
-      }).join('')+'<button class="btn btn-ghost btn-sm" onclick="nav(\'goals\')" style="margin-top:10px;width:100%;justify-content:center">View all goals →</button>';
-    }
-  }
-
   // Reviews snapshot — last monthly review
   var rSnapEl=document.getElementById('dash-reviews-snapshot');
   if(rSnapEl){
@@ -726,43 +628,6 @@ function renderDashMoodMini(){
   }
 }
 
-// ── GOALS — sub-steps (item 10) ──
-function addGoalSubStep(goalId){
-  var inp=document.getElementById('goal-substep-input-'+goalId);
-  if(!inp)return;
-  var text=inp.value.trim();
-  if(!text)return;
-  var goal=STATE.goals.find(function(x){return x.id===goalId});
-  if(!goal)return;
-  if(!goal.subGoals)goal.subGoals=[];
-  goal.subGoals.push({text:text,done:false});
-  inp.value='';
-  saveState();
-  renderGoals();
-}
-function toggleGoalSubStep(goalId,idx){
-  var goal=STATE.goals.find(function(x){return x.id===goalId});
-  if(!goal||!goal.subGoals||!goal.subGoals[idx])return;
-  goal.subGoals[idx].done=!goal.subGoals[idx].done;
-  saveState();
-  renderGoals();
-  if(goal.subGoals[idx].done){
-    var allDone=goal.subGoals.every(function(s){return s.done});
-    if(allDone&&goal.subGoals.length>=2&&typeof celebrateOnce==='function'){
-      celebrateOnce('goal-substeps-done:'+goalId,function(){
-        showCelebrationToast('All steps for '+goal.name+' done!','✨');
-      });
-    }
-  }
-}
-function deleteGoalSubStep(goalId,idx){
-  var goal=STATE.goals.find(function(x){return x.id===goalId});
-  if(!goal||!goal.subGoals)return;
-  goal.subGoals.splice(idx,1);
-  saveState();
-  renderGoals();
-}
-
 // ── AI "Break it down" (Claude via backend) ──
 // Turns a task/goal title into 3–5 concrete micro-steps to beat activation
 // energy. Shared helper returns a promise of a string[] (or null on failure).
@@ -775,26 +640,6 @@ function aiBreakdown(title,kind){
   }).then(function(r){return r.json()}).then(function(d){
     return (d&&Array.isArray(d.steps)&&d.steps.length)?d.steps:null;
   }).catch(function(){return null});
-}
-
-// Goal breakdown — appends AI-suggested steps to a goal's existing subGoals.
-function breakDownGoal(goalId){
-  var goal=STATE.goals.find(function(x){return x.id===goalId});
-  if(!goal)return;
-  var btn=document.querySelector('.goal-breakdown-btn[data-goal="'+goalId+'"]');
-  if(btn){btn.disabled=true;btn.textContent='✨ Thinking…'}
-  aiBreakdown(goal.name+(goal.desc?' — '+goal.desc:''),'goal').then(function(steps){
-    if(!steps){
-      if(typeof showCelebrationToast==='function')showCelebrationToast('Couldn\'t reach the AI just now.','⚠️');
-      if(btn){btn.disabled=false;btn.textContent='✨ Break it down'}
-      return;
-    }
-    if(!goal.subGoals)goal.subGoals=[];
-    steps.forEach(function(s){goal.subGoals.push({text:s,done:false})});
-    saveState();
-    renderGoals();
-    if(typeof showCelebrationToast==='function')showCelebrationToast('Added '+steps.length+' steps.','✨');
-  });
 }
 
 // Task breakdown — appends AI-suggested micro-steps to a task's subSteps, then

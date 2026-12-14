@@ -25,7 +25,7 @@ function insightHabitStats(days,todayKey){
   return habitStatsForDays(STATE.habits||[],days,todayKey||localDateKey(new Date()));
 }
 
-// "Habits, Goals and Mood" — used by the pulse contributor line, which has to
+// "Habits, Training and Mood" — used by the pulse contributor line, which has to
 // name the components that fed the displayed score. Requirement 2.4.
 function insightJoinLabels(labels){
   var list=(labels||[]).slice();
@@ -44,9 +44,6 @@ var scores=[];
 var habitStats=insightHabitStats(last30,todayKey);
 var habitTotal=habitStats.total,habitDone=habitStats.done,habitPct=habitStats.pct;
 scores.push({label:'Habits',pct:habitPct,color:'var(--moss)',tip:habitTotal?habitDone+'/'+habitTotal+' available check-ins logged':'No habit check-ins yet'});
-// Goals — average progress across all goals
-var goalAvg=STATE.goals.length?Math.round(STATE.goals.reduce(function(s,g){return s+goalPct(g)},0)/STATE.goals.length):0;
-scores.push({label:'Goals',pct:goalAvg,color:'var(--amber)',tip:STATE.goals.length?'Average progress across '+STATE.goals.length+' goal'+(STATE.goals.length===1?'':'s'):'No goals added yet'});
 // Training — non-rest sessions this local month vs a 3×/week reference pace.
 var thisMonth=todayKey.slice(0,7);
 var dayOfMonth=new Date().getDate();
@@ -65,13 +62,13 @@ scores.push({label:'Mood',pct:moodAvg,color:'var(--sky)',tip:moodDays.length?moo
 var focus=focusStats(last30);
 scores.push({label:'Priorities',pct:focus.total>0?focus.pct:0,color:'var(--moss-dark)',empty:focus.total===0,tip:focus.total>0?focus.done+'/'+focus.total+' completed (30d)':'No focus tasks slated in the last 30 days'});
 
-// Overall composite (weighted) — five dimensions, weights sum to 1. A component
+// Overall composite (weighted) — four dimensions, weights sum to 1. A component
 // with nothing measured has no score to contribute, so it drops out of the
 // average and the remaining weights are renormalised over their own sum: the
 // displayed number stays a weighted average of the components that did measure
 // something, rather than one dragged down by a zero that means "no data".
 // Requirements 2.3, 2.4.
-var weights=[0.24,0.18,0.18,0.18,0.22];
+var weights=[0.3,0.22,0.22,0.26];
 scores.forEach(function(sc,i){sc.weight=weights[i]});
 var contributing=scores.filter(function(sc){return !sc.empty});
 var weightSum=contributing.reduce(function(s,sc){return s+sc.weight},0);
@@ -169,10 +166,6 @@ if(habitScores.length){
   cards.push(mkInsightCard('🌿','Most settled rhythm',best.name+' · '+best.pct+'% across recent completed periods','positive'));
   if(quietest.pct<40)cards.push(mkInsightCard('🪴','A rhythm to support',quietest.name+' · '+quietest.pct+'% recently. A smaller version may fit more easily.','info'));
 }
-var goalsToRevisit=STATE.goals.filter(function(g){var p=goalPct(g);var dl=Math.ceil((new Date(g.deadline)-new Date())/86400000);return p<30&&dl<90&&dl>0});
-if(goalsToRevisit.length)cards.push(mkInsightCard('🗓️','Goals to revisit',goalsToRevisit.map(function(g){return g.name}).join(', ')+' · target dates are within 90 days.','info'));
-var establishedGoals=STATE.goals.filter(function(g){return goalPct(g)>=70});
-if(establishedGoals.length)cards.push(mkInsightCard('✅','Goals taking shape',establishedGoals.map(function(g){return g.name}).join(', '),'positive'));
 var totalDebt=(STATE.debts||[]).reduce(function(s,d){return s+Number(d.balance)},0);
 var inc=(STATE.income||[]).reduce(function(s,i){return s+Number(i.amount)},0);
 var exp=(STATE.expenses||[]).reduce(function(s,e){return s+Number(e.amount)},0);
@@ -185,7 +178,7 @@ else if(thisWeekWo>=3)cards.push(mkInsightCard('💪','Training this week',thisW
 var grid=document.getElementById('insights-grid');
 if(grid)grid.innerHTML=cards.length?cards.join(''):'<div class="card" style="text-align:center;padding:40px;grid-column:1/-1"><div style="font-size:36px;margin-bottom:12px">🌿</div><div style="font-size:14px;color:var(--text2)">Patterns will appear as you log.</div></div>';
 
-renderDebtCalc();renderCountdowns();renderInsightReviewTrends();renderMoodCorrelations();renderInsightsNarrative()}
+renderDebtCalc();renderInsightReviewTrends();renderMoodCorrelations();renderInsightsNarrative()}
 
 function renderInsightReviewTrends(){
 var reviews=STATE.reviews&&STATE.reviews.monthly?STATE.reviews.monthly:{};
@@ -277,10 +270,6 @@ h+='<div style="height:8px;background:var(--bg4);border-radius:4px;overflow:hidd
 if(payment>0){h+='<div style="background:var(--moss-dim);border:1px solid var(--moss);border-radius:var(--radius-sm);padding:10px;text-align:center"><div style="font-size:10px;color:var(--moss-dark);font-weight:600;text-transform:uppercase;letter-spacing:.05em">Debt-free by</div><div style="font-family:var(--mono);font-size:18px;font-weight:600;color:var(--moss-dark)">'+freeDateStr+'</div><div style="font-size:10px;color:var(--text2)">~'+months+' months at '+fmtMoney(payment)+'/mo</div></div>';}
 else{h+='<div style="font-size:11px;color:var(--text3);text-align:center;padding:8px 0">Set monthly targets in <button class="btn btn-sm btn-ghost" onclick="nav(\'finance\')" style="font-size:11px;padding:2px 6px">Finance → Debts</button> to see your timeline</div>';}
 el.innerHTML=h}
-function renderCountdowns(){
-var el=document.getElementById('countdown-grid');if(!el)return;
-var goals=STATE.goals.filter(function(g){return g.deadline}).map(function(g){var totalDays=Math.ceil((new Date(g.deadline)-new Date(g.deadline.slice(0,4)+'-01-01'))/86400000+180);var daysLeft=Math.ceil((new Date(g.deadline)-new Date())/86400000);var elapsed=Math.max(0,totalDays-daysLeft);var pct=totalDays>0?Math.min(100,Math.round(elapsed/totalDays*100)):0;return {name:g.name,days:daysLeft,deadline:g.deadline,pct:pct}}).filter(function(g){return g.days>0}).sort(function(a,b){return a.days-b.days});
-el.innerHTML=goals.length?'<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px">'+goals.slice(0,8).map(function(g){var timing=g.days<30?'var(--amber)':g.days<90?'var(--sky)':'var(--moss)';var r=28,c=2*Math.PI*r,offset=c-(g.pct/100)*c;return '<div style="background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius-sm);padding:14px;text-align:center"><div style="position:relative;width:64px;height:64px;margin:0 auto 8px"><svg width="64" height="64" viewBox="0 0 64 64"><circle cx="32" cy="32" r="'+r+'" fill="none" stroke="var(--bg4)" stroke-width="4"/><circle cx="32" cy="32" r="'+r+'" fill="none" stroke="'+timing+'" stroke-width="4" stroke-linecap="round" stroke-dasharray="'+c+'" stroke-dashoffset="'+offset+'" transform="rotate(-90 32 32)" style="transition:stroke-dashoffset .6s ease"/></svg><div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:18px;font-weight:600;color:'+timing+'">'+g.days+'</div></div><div style="font-size:10px;color:var(--text3);margin-bottom:3px">days left</div><div style="font-size:11px;font-weight:600;line-height:1.3">'+g.name+'</div><div style="font-family:var(--mono);font-size:10px;color:var(--text3);margin-top:3px">'+fmtDate(g.deadline)+'</div></div>'}).join('')+'</div>':'<div style="font-size:13px;color:var(--text3);padding:12px 0">Set deadlines on your goals to see countdowns</div>'}
 
 
 
@@ -468,13 +457,8 @@ function computeWeekStats(){
 
   var tasksDone=(STATE.tasks||[]).filter(function(t){return t.done&&t.doneAt&&thisWk.indexOf(t.doneAt)!==-1}).length;
 
-  // Upcoming training event / nearest goal deadline
+  // Upcoming training event
   var upcoming=null;
-  var soonGoal=(STATE.goals||[]).filter(function(g){return !g.done&&g.deadline&&g.deadline>=todayKey}).sort(function(a,b){return a.deadline.localeCompare(b.deadline)})[0];
-  if(soonGoal){
-    var dl=Math.ceil((new Date(soonGoal.deadline)-new Date())/86400000);
-    if(dl<=30)upcoming=soonGoal.name+' in '+dl+' days';
-  }
 
   return {
     habitsThisWeek:habitPct(thisWk),
@@ -495,7 +479,7 @@ function computeWeekStats(){
 // list; `classifyNumbersSignal()` groups it. Every measure here arrives from an
 // existing calculator — insightHabitStats, getHabitHistoricalConsistency,
 // habitCompletedPeriodTrend, dashboardTrainingCount, dashboardDelta,
-// dashboardMoodStats, goalPct, moodBucketMean, focusStats, waterStats,
+// dashboardMoodStats, moodBucketMean, focusStats, waterStats,
 // gratitudeStats and financeTotals — so no measure has a second implementation
 // here to drift from its owner. Requirements 12.2, 12.3, 12.4, 12.9.
 //
@@ -687,37 +671,6 @@ function numbersSignals(){
     detail:moodLogged?moodPrev.logged+' in the same days last week':'No mood logged in either week',
     comparison:dashboardDelta(moodLogged?moodNow.logged:null,moodLogged?moodPrev.logged:null,'')
   }));
-
-  // Goal progress — goalPct. The target is the one the user set, so the
-  // comparison is against 100% of it and nothing else.
-  var goals=(STATE.goals||[]).filter(function(g){return g&&!g.done});
-  goals.forEach(function(g){
-    var pct=goalPct(g);
-    out.push(numbersSignal({
-      domain:'Goals',
-      label:(g.name||'Goal')+' progress',
-      value:pct,
-      unit:'%',
-      window:'against the target you set',
-      current:pct,
-      previous:null,
-      target:100,
-      detail:g.target?'target '+g.target+(g.unit?' '+g.unit:''):'no target set'
-    }));
-  });
-  if(!goals.length){
-    out.push(numbersSignal({
-      domain:'Goals',
-      label:'Goal progress',
-      value:null,
-      unit:'%',
-      window:'no active goals to compare',
-      current:null,
-      previous:null,
-      target:null,
-      detail:'No active goals'
-    }));
-  }
 
   // Mood shift by activity bucket — the bucketMean means, now callable as
   // moodBucketMean, compared against the same overall mean the correlations card

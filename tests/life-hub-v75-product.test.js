@@ -109,13 +109,6 @@ describe('v75 migration and current workout shape',function(){
     expect(window.document.getElementById('v75-movement').textContent).toContain('1 of 4 lifting sessions');
   });
 
-  it('rolls a carried Q4 goal into Q1 of the next year without deleting history',function(){
-    const base=createHarness({today:'2026-11-16'});base.state.goals=[{id:'q4',version:2,type:'quarterly',year:2026,quarter:'Q4',title:'Prepare',annualGoalId:null,status:'On track',checkIn:'',outcome:null}];
-    const {window,state}=installV75('2026-11-16',base.state);expect(window.closeQuarterGoal('q4','Carry forward')).toBe(true);
-    expect(state.goals.find(function(g){return g.carriedFromId==='q4'})).toMatchObject({year:2027,quarter:'Q1',status:'On track'});
-    expect(state.goals.find(function(g){return g.id==='q4'}).outcome.kind).toBe('Carry forward');
-  });
-
   it('allows reminder day edits while keeping the approved defaults',function(){
     const base=createHarness({today:'2026-11-16'});base.state.goals=[];const {window,state}=installV75('2026-11-16',base.state);window.migrateLifeHubV75();
     expect(state.reminders.find(function(r){return r.id==='aws-study'}).schedule.days).toEqual([1,4,5]);
@@ -135,7 +128,7 @@ describe('v75 migration and current workout shape',function(){
 describe('v75 active product surface',function(){
   it('contains only the approved More sections and exact reset prompts',function(){
     const html=source('index.html'),script=source('js/life-hub-v75.js');
-    expect(html).toContain('Year Ahead');expect(html).toContain('Monthly Reset');expect(html).toContain('Settings');
+    expect(html).toContain('2027 plan');expect(html).not.toContain('Year Ahead');expect(html).toContain('Monthly Reset');expect(html).toContain('Settings');
     ['What worked?','What got in the way?','What will I change next month?','What matters most next month?'].forEach(function(prompt){expect(script).toContain(prompt)});
     expect(script).not.toMatch(/countdown timer/i);
     const init=source('js/init.js');expect(init).toContain("timeZone:timeZone,reminders:reminders");expect(init).not.toContain('dedupeKey:r.id');
@@ -178,18 +171,16 @@ describe('v75 active product surface',function(){
     expect(text).toContain('Protected weekends');expect(text).toContain('Legacy ratings: overall: 7');
   });
 
-  it('archives completed prior Year Ahead years without mixing them into active goals',function(){
+  it('shows the 2027 plan card in place of Year Ahead goals',function(){
     const base=createHarness({today:'2026-11-16'});base.state.goals=[
-      {id:'old-a',version:2,type:'annual',year:2025,title:'Old annual',why:'',success:'Done',primary:true,status:'Complete',checkIn:'Finished'},
-      {id:'old-q',version:2,type:'quarterly',year:2025,quarter:'Q4',title:'Old quarter',annualGoalId:'old-a',status:'Complete',checkIn:'Closed',outcome:{kind:'Complete',at:'2025-12-31T12:00:00Z'}},
       {id:'now',version:2,type:'annual',year:2026,title:'Current annual',why:'',success:'Current success',primary:true,status:'On track',checkIn:''}
     ];
-    const {window}=installV75('2026-11-16',base.state);window.document.body.innerHTML='<div id="v75-goals"></div>';window.renderGoalsV75();
-    const host=window.document.getElementById('v75-goals');
-    expect(host.textContent).toContain('Completed years');expect(host.textContent).toContain('Old annual');expect(host.textContent).toContain('Current annual');
-    expect(host.querySelectorAll('.v75-goal')).toHaveLength(1);
+    const {window}=installV75('2026-11-16',base.state);window.document.body.innerHTML='<div id="v75-plan"></div>';window.renderPlanV75();
+    const host=window.document.getElementById('v75-plan');
+    expect(host.textContent).toContain('My 2027 plan');expect(host.textContent).not.toContain('Current annual');
+    expect(host.querySelector('a[target="_blank"][rel="noopener noreferrer"]').getAttribute('href')).toBe(window.LIFE_HUB_PLAN_BOARD_URL);
+    expect(window.renderGoalsV75).toBeUndefined();
   });
-
   it('surfaces sync conflicts in Settings instead of claiming quiet sync',function(){
     const h=installV75('2026-11-16',createHarness({today:'2026-11-16'}).state);
     h.window.eval("var _authUser={email:'kai@example.test'},_cloudIssue=null,_storageIssue=false,_lastCloudUpdatedAt=null,_syncConflicts={goals:{}};");

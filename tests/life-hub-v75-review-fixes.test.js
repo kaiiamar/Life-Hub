@@ -36,10 +36,10 @@ describe('v75 review security and compatibility fixes',function(){
     base.debts=[{id:malicious,name:'Imported debt',balance:100,startingBalance:100}];
     base.savingsGoals=[{id:malicious,name:'Imported savings',current:0,target:100}];
     const {window}=installV75('2026-11-16',base);
-    window.document.body.innerHTML='<div id="v75-goals"></div><div id="v75-finance"></div>';
-    window.renderGoalsV75();window.renderFinanceV75();
-    expect(window.document.querySelectorAll('.v75-goal [onclick],.v75-goal [onchange],.v75-plan-input input[onchange]')).toHaveLength(0);
-    expect(window.document.querySelector('.v75-goal [data-v75-id]').getAttribute('data-v75-id')).toBe(malicious);
+    window.document.body.innerHTML='<div id="v75-finance"></div>';
+    window.renderFinanceV75();
+    expect(window.document.querySelectorAll('[onclick],[onchange]')).toHaveLength(0);
+    expect(window.document.querySelector('.v75-plan-input input[data-v75-id]').getAttribute('data-v75-id')).toBe(malicious);
     window.DEFAULT_STATE={};window.eval(source('js/persistence.js'));
     const result=window.validateLifeHubState(base,{importMode:true});
     expect(result.ok).toBe(false);
@@ -78,7 +78,7 @@ describe('v75 review security and compatibility fixes',function(){
     expect(document.querySelector('#page-more [role="tablist"]')).toBeNull();
 
     const h=installV75('2026-11-16',completeState(createHarness().state));
-    h.window.document.body.innerHTML='<div class="page active" id="page-more"><button id="more-tab-goals" aria-pressed="true"></button><button id="more-tab-insights" aria-pressed="false"></button><button id="more-tab-reset" aria-pressed="false"></button><button id="more-tab-settings" aria-pressed="false"></button><section id="more-goals"><div id="v75-goals"></div></section><section id="more-insights"><div id="v75-insights"></div></section><section id="more-reset"><div id="v75-reset"></div></section><section id="more-settings"><div id="v75-settings"></div></section></div>';
+    h.window.document.body.innerHTML='<div class="page active" id="page-more"><button id="more-tab-plan" aria-pressed="true"></button><button id="more-tab-insights" aria-pressed="false"></button><button id="more-tab-reset" aria-pressed="false"></button><button id="more-tab-settings" aria-pressed="false"></button><section id="more-plan"><div id="v75-plan"></div></section><section id="more-insights"><div id="v75-insights"></div></section><section id="more-reset"><div id="v75-reset"></div></section><section id="more-settings"><div id="v75-settings"></div></section></div>';
     const settings=h.window.document.getElementById('more-tab-settings');
     expect(h.window.switchMoreTab('settings',settings)).toBe(true);
     expect(Array.from(h.window.document.querySelectorAll('#page-more button')).every(function(button){return button.tabIndex===0})).toBe(true);

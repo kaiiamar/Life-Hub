@@ -160,21 +160,6 @@ function renderAutoStats(key,stats){
   // Debt reduced this month (from payments log)
   var debtPayments=(STATE.debtPayments||[]).filter(function(p){return p.date&&p.date.startsWith(key)});
   var debtReduced=debtPayments.reduce(function(s,p){return s+Number(p.amount||0)},0);
-  // Roadmap items ticked for this month
-  var rmItems=0,rmDone=0;
-  if(typeof RM_MONTHS!=='undefined'){
-    // Find the roadmap month that matches this calendar month
-    var monthShort=new Date(year,month-1,1).toLocaleDateString('en-US',{month:'short'}).toLowerCase().slice(0,3);
-    var yearShort=String(year).slice(-2);
-    var rmMonth=RM_MONTHS.find(function(m){return m.id===monthShort+yearShort});
-    if(rmMonth&&typeof rmGetProgress==='function'){
-      var prog=rmGetProgress(rmMonth);
-      rmItems=prog.total;rmDone=prog.done;
-    }
-  }
-  var rmPct=rmItems>0?Math.round(rmDone/rmItems*100):0;
-  // Goals progress (avg across all goals)
-  var goalAvg=STATE.goals&&STATE.goals.length?Math.round(STATE.goals.reduce(function(s,g){return s+goalPct(g)},0)/STATE.goals.length):0;
 
   el.innerHTML=
     statBlock('💪','Workouts',gym,'gym sessions','var(--accent)')
@@ -183,10 +168,8 @@ function renderAutoStats(key,stats){
     // A count and the month it belongs to, not a ratio: the denominator was a
     // Guilt_Metric that only grew with capture (Requirements 3.4, 13.1).
     +statBlock('📝','Tasks',stats.tasks.completed+' completed','in '+stats.monthName,'var(--gold)')
-    +statBlock('🗓️','Roadmap',rmDone+'/'+rmItems,rmItems>0?rmPct+'% ticked':'no items this month','var(--purple)')
     +statBlock('💸','Saved','£'+savedTotal.toLocaleString(),saved.length+' deposits','var(--mint)')
-    +statBlock('💳','Debt paid','£'+debtReduced.toLocaleString(),debtPayments.length+' payments','#D97B6C')
-    +statBlock('🎯','Goals',goalAvg+'%','avg progress','#B85A4B');
+    +statBlock('💳','Debt paid','£'+debtReduced.toLocaleString(),debtPayments.length+' payments','#D97B6C');
 }
 
 function statBlock(icon,label,big,sub,color){
@@ -499,10 +482,6 @@ function computeMonthSummary(monthKey){
   // Tasks
   var tasksDone=(STATE.tasks||[]).filter(function(t){return t.done&&t.doneAt&&inMonth(t.doneAt)}).length;
 
-  // Goals progress
-  var goals=(STATE.goals||[]);
-  var goalsDone=goals.filter(function(g){return g.done}).length;
-  var goalsProgress=goalsDone+'/'+goals.length+' complete';
 
   // Gratitude themes — just list short snippets
   var grats=(STATE.gratitude||[]).filter(function(e){return inMonth(e.date)});
@@ -520,7 +499,6 @@ function computeMonthSummary(monthKey){
     workouts:wo,
     runKm:runKm,
     tasksDone:tasksDone,
-    goalsProgress:goalsProgress,
     gratitudeThemes:gratSnippets,
     strongestHabit:strongest?strongest.name+' ('+strongest.pct+'%)':null,
     weakestHabit:weakest?weakest.name+' ('+weakest.pct+'%)':null
