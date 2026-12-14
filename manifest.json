@@ -4,8 +4,8 @@
   "start_url": "/Life-Hub/",
   "scope": "/Life-Hub/",
   "display": "standalone",
-  "background_color": "#FFFAF0",
-  "theme_color": "#C8143D",
+  "background_color": "#F8F4F0",
+  "theme_color": "#F8F4F0",
   "icons": [
     {
       "src": "/Life-Hub/icon-192.jpg",
