@@ -123,7 +123,7 @@ describe('v87 mixed-generation Finance migration',function(){
     const remote={debtPayments:clone(record(refreshed,'debtPayments')),savingsDeposits:clone(record(refreshed,'savingsDeposits'))},writes=[];
     function wire(target){
       target.syncDoc={get:vi.fn().mockResolvedValue({exists:true,data:function(){return refreshed.root}}),set:vi.fn(),collection:function(){return {get:function(){const records=refreshed.records.map(function(item){return remote[item.id]?{id:item.id,value:clone(remote[item.id])}:clone(item)});return Promise.resolve(query(records))},doc:function(id){return {id:id}}}}};
-      target.db={runTransaction:function(callback){const tx={get:function(ref){return Promise.resolve({exists:true,data:function(){return clone(remote[ref.id])}})},set:function(ref,data){writes.push(ref.id);remote[ref.id]=clone(data)}};return callback(tx)}};
+      target.db={runTransaction:function(callback){const tx={get:function(ref){if(ref===target.syncDoc)return Promise.resolve({exists:true,data:function(){return clone(refreshed.root)}});return Promise.resolve({exists:true,data:function(){return clone(remote[ref.id])}})},set:function(ref,data){writes.push(ref.id);remote[ref.id]=clone(data)}};return callback(tx)}};
     }
     const second=setup();
     wire(second);

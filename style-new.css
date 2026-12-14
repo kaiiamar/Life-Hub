@@ -6275,3 +6275,8 @@ label{color:var(--cg-plum)}
 @media(min-width:1100px){.tracker-week{grid-template-columns:repeat(3,minmax(0,1fr))}.tracker-day-card.today{grid-column:span 2}}
 @media(max-width:768px){.tracker-week{grid-template-columns:minmax(0,1fr)}.tracker-day-card{width:100%}.tracker-add-habit,.tracker-alternative-form{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:390px){#more-insights .cg-page-intro h2{font-size:clamp(18px,5.4vw,21px)}.tracker-week-controls{grid-template-columns:1fr 1fr}.tracker-week-controls strong{grid-column:1/-1;grid-row:1}.tracker-day-card{padding:14px}.tracker-core{grid-template-columns:minmax(0,1fr)}.tracker-core>*{max-width:100%}.tracker-core>.btn{width:100%}.tracker-day-name{font-size:19px}.v75-segmented{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* v88 one-time cloud replacement */
+.cloud-replace-list{margin:0 0 14px;padding-left:18px;font-size:13px;line-height:1.5;color:var(--text2)}
+.cloud-replace-list li+li{margin-top:4px}
+.cloud-replace-status{margin:0 0 10px}
+.cloud-replace-status:empty{display:none}

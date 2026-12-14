@@ -2,7 +2,7 @@
 // REVISIONED DOMAIN PERSISTENCE
 // ============================================================
 var LIFEHUB_SCHEMA_VERSION=8;
-var LIFEHUB_RELEASE='v87';
+var LIFEHUB_RELEASE='v88';
 var LIFEHUB_FINANCE_ADAPTER_V1=Object.freeze({firstSchema:2,lastSchema:8,maxPence:99999999,codes:Object.freeze({debts:'finance-debts-pence-v1',debtPayments:'finance-debt-payments-unversioned-v1',savingsGoals:'finance-savings-goals-pence-v1',savingsDeposits:'finance-savings-deposits-unversioned-v1'})});
 var LIFEHUB_SAVINGS_GOAL_ADAPTER_V1=Object.freeze({firstSchema:2,lastSchema:8,maxPence:99999999,baseFields:Object.freeze(['color','current','deadline','icon','id','name','note','priority','target']),monthlyFields:Object.freeze(['color','current','deadline','icon','id','monthlyContribution','name','note','priority','target'])});
 var LIFEHUB_RETIRED_BOOLEAN_MARKERS_V1=Object.freeze({__trainingMigrated:true,__hmBlockSeeded:true,__hmBlockV2:true,__hmBlock5wkV3:true});
@@ -101,6 +101,17 @@ var _syncRetryTimer=null;
 var _syncRetryAttempt=0;
 var _syncRetryMaxMs=60000;
 var LIFEHUB_ROOT_MAX_AUTO_RETRIES=3;
+// v88 one-time cloud replacement. The root document carries a sync epoch; a
+// device whose stored epoch differs adopts the validated cloud copy instead of
+// merging its stale bookkeeping into it.
+var LIFEHUB_SYNC_EPOCH_KEY='lifehub_sync_epoch_v1';
+var LIFEHUB_EPOCH_SAFETY_KEY='lifehub_pre_epoch_copy_v1';
+var LIFEHUB_CLOUD_REPLACE_TIMEOUT_MS=45000;
+var LIFEHUB_CLOUD_REPLACE_MAX_WRITES=450;
+var _cloudReplaceBusy=false;
+var _epochAdoptionPending=null;
+var _epochAdoptionExported=null;
+var _epochChangedDuringWrite=false;
 var _clientId=_loadClientId();
 
 function _loadClientId(){
@@ -1090,7 +1101,8 @@ function _updateSyncPresentation(){
   if(!_cloudIssue&&typeof _authPersistenceError!=='undefined'&&_authPersistenceError)_cloudIssue=_classifyCloudError(_authPersistenceError,'auth-persistence');
   var conflicts=Object.keys(_syncConflicts).length;var pending=Object.keys(_pendingDomains).length;
   var status=document.getElementById('sync-status');if(status){status.onclick=conflicts?openSyncReview:_storageIssue||_cloudIssue?openSyncDetails:null;status.style.cursor=conflicts||_storageIssue||_cloudIssue?'pointer':''}
-  if(conflicts){setSyncStatus('conflict');_showTrustNotice(conflicts+' area'+(conflicts===1?'':'s')+' need'+(conflicts===1?'s':'')+' a sync choice.','Review sync',openSyncReview)}
+  if(_epochAdoptionPending){setSyncStatus('data');_showTrustNotice('A replaced cloud copy is ready. Export this device\'s copy first, then Life Hub will switch to the cloud copy.','Export and switch',adoptPendingCloudCopy)}
+  else if(conflicts){setSyncStatus('conflict');_showTrustNotice(conflicts+' area'+(conflicts===1?'':'s')+' need'+(conflicts===1?'s':'')+' a sync choice.','Review sync',openSyncReview)}
   else if(_storageIssue){setSyncStatus('storage');_showTrustNotice(_storageMessage||'This device needs a storage check.','Retry local save',retryLocalSave,'Export saved data',function(){downloadLifeHubBackup('life-hub-recovery')})}
   else if(_cloudIssue){
     var issue=_cloudIssue;var statusName=issue.category==='auth'?'auth':issue.category==='auth-persistence'?'authPersistence':issue.category==='rules'?'rules':issue.category==='data'?'data':issue.category==='network'&&typeof navigator!=='undefined'&&!navigator.onLine?'queued':_syncRetryTimer?'retrying':'error';
@@ -1147,7 +1159,7 @@ function _writeOneDomain(domain){
   var pending=_pendingDomains[domain];if(!pending||_syncConflicts[domain])return Promise.resolve();
   var ref=syncDoc.collection('domains').doc(domain);
   return db.runTransaction(function(tx){
-    return tx.get(ref).then(function(snap){
+    return tx.get(syncDoc).then(function(rootSnap){_assertWriteSyncEpoch(rootSnap);return tx.get(ref)}).then(function(snap){
       var remote=snap.exists?snap.data():{};var revision=Number(remote.revision||0);
       var writeData=pending.data,writeDeleted=!!pending.deleted,merge=null;
       if(snap.exists&&writeDeleted===!!remote.deleted&&(writeDeleted||_same(writeData,remote.data)))return {conflict:false,revision:revision,data:writeDeleted?null:_clone(remote.data),deleted:writeDeleted,merged:false,converged:true};
@@ -1186,7 +1198,7 @@ function _writeOneDomain(domain){
   });
 }
 function _flushPendingWrites(){
-  if(_syncWriting||!_syncReady)return Promise.resolve(false);
+  if(_syncWriting||!_syncReady||_cloudReplaceBusy||_epochAdoptionPending)return Promise.resolve(false);
   if(!_firebaseReady||!db||!syncDoc||!_authUser){if(!_authUser&&Object.keys(_pendingDomains).length)_setCloudIssue({code:'unauthenticated'},'auth');return Promise.resolve(false)}
   var domains=Object.keys(_pendingDomains).filter(function(domain){return !_syncConflicts[domain]});
   if(!domains.length){_clearCloudIssue('write');_updateSyncPresentation();return Promise.resolve(true)}
@@ -1196,9 +1208,12 @@ function _flushPendingWrites(){
     // Domain documents are authoritative. Legacy root metadata remains read-only.
     _clearCloudIssue('write');return true;
   }).catch(function(e){
+    if(e&&e._lifeHubEpochChanged){_epochChangedDuringWrite=true;return false}
     console.warn(_safeSyncLog(e,'write',{domain:activeDomain}));_setCloudIssue(e,'write',{domain:activeDomain});return false;
   }).then(function(ok){
-    _syncWriting=false;_updateSyncPresentation();
+    _syncWriting=false;
+    if(_epochChangedDuringWrite){_epochChangedDuringWrite=false;_updateSyncPresentation();_refreshFromCloud('read');return false}
+    _updateSyncPresentation();
     if(ok&&Object.keys(_pendingDomains).length&&!_cloudIssue)_scheduleCloudFlush();
     return ok;
   });
@@ -1472,7 +1487,12 @@ function loadFromCloud(onDone){
     if(!user){_setCloudIssue({code:'unauthenticated'},'auth');STATE=localCandidate;_localSnapshots=_clone(originalLocal);done();return}
     var transaction=_captureSyncTransactionState(),splitRecovery=null;
     Promise.all([_readLegacyRootMetadata(),_readDomainCollection()]).then(function(results){
-      var rootResult=results[0],rootSnap=rootResult.snapshot,query=results[1],root=rootSnap&&rootSnap.exists?rootSnap.data():null,rootState=_classifyFetchedRootState(root),lastUpdated=root?_timestampText(root.updatedAt):null;
+      var rootResult=results[0],rootSnap=rootResult.snapshot,query=results[1],root=rootSnap&&rootSnap.exists?rootSnap.data():null,cloudEpoch=_rootSyncEpoch(root);
+      if(cloudEpoch&&cloudEpoch!==_localSyncEpoch()){
+        if(_adoptCloudEpoch(cloudEpoch,query,localCandidate,root)==='pending'){_restoreSyncTransactionState(transaction);_bootstrapCloudReadFailed=true}
+        _updateSyncPresentation();done();return;
+      }
+      var rootState=_classifyFetchedRootState(root),lastUpdated=root?_timestampText(root.updatedAt):null;
       var cloudBase,effective,revisions={},exists={},domainSchemas={};
       if(rootState.kind==='unsupported'){
         var authority=_composeAuthoritativeSplit(root,query,rootState.diagnostic);cloudBase=_clone(authority.cloudBase);effective=_overlayLocalSyncState(_clone(authority.cloudBase));revisions=authority.revisions;exists=authority.exists;domainSchemas=authority.domainSchemas;
@@ -1517,7 +1537,13 @@ function _refreshFromCloud(recoveryOperation){
   var refreshRollback=null,splitRecovery=null;
   if(!_syncReady||!_firebaseReady||!syncDoc||!_authUser||_syncWriting)return Promise.resolve(false);
   return Promise.all([_readLegacyRootMetadata(),_readDomainCollection()]).then(function(results){
-    var rootResult=results[0],query=results[1],rootSnap=rootResult.snapshot,root=rootSnap&&rootSnap.exists?rootSnap.data():null,rootState=_classifyFetchedRootState(root),splitAuthority=rootState.kind==='unsupported'?_composeAuthoritativeSplit(root,query,rootState.diagnostic):null,domainSchemas=splitAuthority?splitAuthority.domainSchemas:{};
+    var rootResult=results[0],query=results[1],rootSnap=rootResult.snapshot,root=rootSnap&&rootSnap.exists?rootSnap.data():null,cloudEpoch=_rootSyncEpoch(root);
+    if(cloudEpoch&&cloudEpoch!==_localSyncEpoch()){
+      refreshRollback=_captureSyncTransactionState();var beforeAdoption=_clone(STATE),outcome=_adoptCloudEpoch(cloudEpoch,query,_clone(STATE),root);
+      if(outcome==='adopted'){var adoptedDomains=_changedDomains(beforeAdoption,STATE,false);_rerenderCurrentPage();if(adoptedDomains.length)emitLifeHubChange({action:'remote-apply',domains:adoptedDomains,source:'sync'})}
+      _updateSyncPresentation();if(outcome==='adopted')_scheduleCloudFlush();return outcome==='adopted';
+    }
+    var rootState=_classifyFetchedRootState(root),splitAuthority=rootState.kind==='unsupported'?_composeAuthoritativeSplit(root,query,rootState.diagnostic):null,domainSchemas=splitAuthority?splitAuthority.domainSchemas:{};
     var incoming=[],refreshRecords=[];
     if(splitAuthority)splitAuthority.records.forEach(function(item){refreshRecords.push({domain:item.domain,record:item.record})});else query.forEach(function(doc){var item=_validatedSplitDomainDocumentV1(doc,rootState.diagnostic);domainSchemas[item.domain]=item.record.schemaVersion;refreshRecords.push({domain:item.domain,record:item.record})});
     // Validate and normalize every incoming Habit domain before applying any
@@ -1654,6 +1680,168 @@ function resolveSyncConflict(domain,choice){
   try{_localSnapshots=_clone(STATE);_commitSyncRecordsOrRestore(transaction)}catch(error){_updateSyncPresentation();return}
   _updateSyncPresentation();_rerenderCurrentPage();
   emitLifeHubChange({action:'conflict-resolved',domains:[domain].concat(Object.keys(prepared.repairs||{})),source:'local',choice:choice,rendered:true});openSyncReview();if(Object.keys(_pendingDomains).length)_flushPendingWrites();
+}
+
+// ============================================================
+// ONE-TIME CLOUD REPLACEMENT AND EPOCH ADOPTION (v88)
+// ============================================================
+function _validSyncEpoch(value){return typeof value==='string'&&/^[A-Za-z0-9_-]{8,120}$/.test(value)}
+function _localSyncEpoch(){try{var value=localStorage.getItem(LIFEHUB_SYNC_EPOCH_KEY);return _validSyncEpoch(value)?value:null}catch(e){return null}}
+function _storeLocalSyncEpoch(epoch){try{localStorage.setItem(LIFEHUB_SYNC_EPOCH_KEY,epoch);return localStorage.getItem(LIFEHUB_SYNC_EPOCH_KEY)===epoch}catch(e){return false}}
+function _rootSyncEpoch(root){
+  if(!root||typeof root!=='object'||!Object.prototype.hasOwnProperty.call(root,'syncEpoch'))return null;
+  if(!_validSyncEpoch(root.syncEpoch))throw _rootMetadataError('unsupported-root-blocked-incomplete-split',{stage:'root-metadata',field:'state',reason:'Root metadata does not match the supported shape.'});
+  return root.syncEpoch;
+}
+function _newSyncEpoch(){
+  var random='';try{var bytes=new Uint8Array(12);crypto.getRandomValues(bytes);random=Array.prototype.map.call(bytes,function(value){return ('0'+value.toString(16)).slice(-2)}).join('')}catch(e){random=Math.random().toString(36).slice(2,14)}
+  return 'epoch-'+Date.now().toString(36)+'-'+random;
+}
+// Domain writes re-read the root inside their transaction. A device that has not
+// adopted the current cloud epoch must never merge its stale queue into it.
+function _assertWriteSyncEpoch(rootSnap){
+  var root=rootSnap&&rootSnap.exists&&typeof rootSnap.data==='function'?rootSnap.data():null,cloudEpoch=_rootSyncEpoch(root);
+  if(cloudEpoch&&cloudEpoch!==_localSyncEpoch()){var error=new Error('Cloud sync epoch changed');error.code='failed-precondition';error._lifeHubEpochChanged=true;throw error}
+}
+function _composeEpochCloud(root,query){
+  var diagnostic={rootShape:'absent'},state={},revisions={},exists={},domainSchemas={},seen=Object.create(null),records=[];
+  if(!root||root.domainStorage!==true||root.schemaVersion!==LIFEHUB_SCHEMA_VERSION)throw _splitProofError('split-protocol-version-unsupported',diagnostic,'none');
+  try{query.forEach(function(doc){records.push(_validatedSplitDomainDocumentV1(doc,diagnostic))})}catch(e){if(e&&e._lifeHubRootMetadata)throw e;throw _splitProofError('document-clone-failed',diagnostic,'none',{stage:'domain-envelope'})}
+  records.forEach(function(item){if(seen[item.domain])throw _splitProofError('split-generation-incoherent',diagnostic,item.safeDomain);seen[item.domain]=true;exists[item.domain]=true;revisions[item.domain]=item.record.revision;domainSchemas[item.domain]=item.record.schemaVersion;_applyDomain(state,item.domain,item.record)});
+  var prepared=prepareLifeHubCandidate(state,{importMode:false,domainSchemas:domainSchemas});
+  if(!prepared.ok)throw _splitProofError('composed-state-invalid',diagnostic,prepared.issue&&prepared.issue.domain||'none',prepared.issue);
+  return {cloudBase:state,prepared:prepared,revisions:revisions,exists:exists};
+}
+function _saveEpochSafetyCopy(previousState){
+  try{
+    if(!_isPlainRecord(previousState)||!validateLifeHubState(previousState,{importMode:false}).ok)return false;
+    var raw=JSON.stringify({version:2,schemaVersion:LIFEHUB_SCHEMA_VERSION,exportedAt:new Date().toISOString(),state:previousState,domainRevisions:_clone(_domainRevisions)});
+    localStorage.setItem(LIFEHUB_EPOCH_SAFETY_KEY,raw);return localStorage.getItem(LIFEHUB_EPOCH_SAFETY_KEY)===raw;
+  }catch(e){return false}
+}
+function hasCloudSafetyCopy(){try{return !!localStorage.getItem(LIFEHUB_EPOCH_SAFETY_KEY)}catch(e){return false}}
+function exportCloudSafetyCopy(){
+  try{var payload=JSON.parse(localStorage.getItem(LIFEHUB_EPOCH_SAFETY_KEY)||'null');if(!_isPlainRecord(payload)||payload.version!==2||!_isPlainRecord(payload.state))throw new Error('missing');var date=typeof localDateKey==='function'?localDateKey(new Date()):new Date().toISOString().slice(0,10);_downloadJson(payload,'life-hub-previous-device-copy-'+date+'.json');return true}
+  catch(e){if(typeof showCelebrationToast==='function')showCelebrationToast('The previous copy could not be exported','⚠️');return false}
+}
+// Replace this device's copy and sync bookkeeping with the validated cloud copy
+// of a newer epoch. The previous local state is kept as a safety copy first.
+function _adoptCloudEpoch(epoch,query,previousState,root){
+  var authority=_composeEpochCloud(root,query),exported=_epochAdoptionExported===epoch,savedSafety=!exported&&_saveEpochSafetyCopy(_clone(previousState));
+  if(!exported&&!savedSafety){_epochAdoptionPending={epoch:epoch};return 'pending'}
+  var transaction=_captureSyncTransactionState();
+  STATE=authority.prepared.state;_cloudData=_clone(authority.cloudBase);_domainRevisions=_clone(authority.revisions);_domainExists=_clone(authority.exists);_pendingDomains={};_syncConflicts={};
+  _domainSnapshotLoaded=true;_bootstrapCloudReadFailed=false;_bootstrapDirtyDomains={};_pendingSplitRecovery=null;_pendingCrossTabRepair=null;_lastCloudUpdatedAt=root?_timestampText(root.updatedAt):null;
+  Object.keys(authority.prepared.repairs||{}).forEach(function(domain){var has=Object.prototype.hasOwnProperty.call(STATE,domain);_queueDomain(domain,STATE[domain],!has,false)});
+  _localSnapshots=_clone(STATE);
+  try{_commitSyncRecordsOrRestore(transaction)}catch(error){
+    // The safety copy may have used the space the journal needed. Release it and
+    // ask for an explicit export instead, which needs no extra local storage.
+    if(savedSafety&&error&&error.code==='local-storage-write'){try{localStorage.removeItem(LIFEHUB_EPOCH_SAFETY_KEY)}catch(e){}_epochAdoptionPending={epoch:epoch};return 'pending'}
+    throw error;
+  }
+  if(!_storeLocalSyncEpoch(epoch))_setLocalStorageIssue('local-storage-write');
+  _epochAdoptionPending=null;_epochAdoptionExported=null;_rootMetadataDisposition='none';_cloudIssue=null;_cancelSyncRetry(true);
+  if(typeof showCelebrationToast==='function')showCelebrationToast('This device now uses the replaced cloud copy. Its previous copy was saved.','☁️');
+  return 'adopted';
+}
+function adoptPendingCloudCopy(){
+  var pending=_epochAdoptionPending;if(!pending)return Promise.resolve(false);
+  try{downloadLifeHubBackup('life-hub-before-cloud-switch')}catch(e){_showTrustNotice('The export could not start, so this device kept its data.','Try again',adoptPendingCloudCopy);return Promise.resolve(false)}
+  _epochAdoptionExported=pending.epoch;_epochAdoptionPending=null;return _refreshFromCloud('read');
+}
+// Builds the exact domain documents the replacement will write and proves that
+// a bootstrap composed from only those documents passes current validation.
+function _cloudReplacePlan(){
+  var fail={ok:false};var prepared=prepareLifeHubCandidate(_clone(STATE),{importMode:false,savingsGoalsMigrationSource:'local'});if(!prepared.ok)return fail;
+  var state=prepared.state;if(!validateLifeHubState(state,{importMode:false,requireCore:true,strictCurrent:true}).ok)return fail;
+  var keys=Object.keys(state).filter(function(domain){return !_retiredBooleanMarkerV1(domain)}),domains=keys.filter(function(domain){return _validDomainName(domain)&&_knownSplitDomain(domain,state[domain])});if(domains.length!==keys.length||!domains.length)return fail;
+  var composed={},schemas={},stamp=new Date().toISOString();
+  for(var i=0;i<domains.length;i++){
+    var domain=domains[i],record={data:_clone(state[domain]),deleted:false,revision:1,schemaVersion:LIFEHUB_SCHEMA_VERSION,updatedAt:stamp,updatedBy:_clientId};
+    try{if(_byteLength(record.data)>LIFEHUB_MAX_DOMAIN_BYTES)return fail;_validatedSplitDomainDocumentV1({id:domain,data:function(){return _clone(record)}},{rootShape:'absent'})}catch(e){return fail}
+    composed[domain]=_clone(state[domain]);schemas[domain]=LIFEHUB_SCHEMA_VERSION;
+  }
+  var proof=prepareLifeHubCandidate(composed,{importMode:false,domainSchemas:schemas});if(!proof.ok)return fail;
+  return {ok:true,state:state,domains:domains};
+}
+function _withCloudReplaceTimeout(promise){
+  return new Promise(function(resolve,reject){var timer=setTimeout(function(){var error=new Error('Cloud replacement timed out');error.code='deadline-exceeded';reject(error)},LIFEHUB_CLOUD_REPLACE_TIMEOUT_MS);Promise.resolve(promise).then(function(value){clearTimeout(timer);resolve(value)},function(error){clearTimeout(timer);reject(error)})});
+}
+function _cloudReplaceFailure(code){
+  var messages={
+    busy:'Sync is busy. Wait a moment and try again. Nothing was changed.',
+    'not-ready':'Life Hub is still starting. Try again in a moment. Nothing was changed.',
+    'firebase-unavailable':'Cloud sync is unavailable right now. Nothing was changed.',
+    unauthenticated:'Sign in before replacing the cloud copy. Nothing was changed.',
+    offline:'Connect to the internet, then try again. Nothing was changed.',
+    'local-storage':'This device could not save locally. Fix local storage first. Nothing was changed.',
+    'local-validation':'This device\'s data did not pass a data check, so the cloud copy was not changed.',
+    'backup-failed':'The backup download could not start, so the cloud copy was not changed.',
+    'too-large':'There is too much data to replace in one step, so the cloud copy was not changed.',
+    'permission-denied':'This account does not have permission to replace the cloud copy. Nothing was changed.',
+    failed:'The cloud copy was not replaced. This device kept all of its data. You can try again.'
+  };
+  return {ok:false,code:code,message:messages[code]||messages.failed};
+}
+function replaceCloudWithThisDevice(){
+  if(_cloudReplaceBusy||_syncWriting)return Promise.resolve(_cloudReplaceFailure('busy'));
+  if(!_syncReady)return Promise.resolve(_cloudReplaceFailure('not-ready'));
+  if(!_firebaseReady||!db||!syncDoc||typeof db.batch!=='function')return Promise.resolve(_cloudReplaceFailure('firebase-unavailable'));
+  if(!_authUser)return Promise.resolve(_cloudReplaceFailure('unauthenticated'));
+  if(typeof navigator!=='undefined'&&navigator.onLine===false)return Promise.resolve(_cloudReplaceFailure('offline'));
+  if(_storageIssue)return Promise.resolve(_cloudReplaceFailure('local-storage'));
+  var plan=_cloudReplacePlan();if(!plan.ok)return Promise.resolve(_cloudReplaceFailure('local-validation'));
+  try{downloadLifeHubBackup('life-hub-before-cloud-replace')}catch(e){return Promise.resolve(_cloudReplaceFailure('backup-failed'))}
+  _cloudReplaceBusy=true;_syncWriting=true;_cancelSyncRetry(false);if(typeof _syncTimeout!=='undefined'&&_syncTimeout){clearTimeout(_syncTimeout);_syncTimeout=null}setSyncStatus('saving');
+  var epoch=_newSyncEpoch(),domainsRef=syncDoc.collection('domains'),revisions={},removed=[];
+  // A server read lists every existing document id. Contents are not parsed or
+  // validated: only a numeric revision is used so new revisions stay ahead.
+  return _withCloudReplaceTimeout(domainsRef.get({source:'server'})).then(function(query){
+    var existing=Object.create(null);query.forEach(function(doc){var revision=0;try{var raw=doc.data();if(raw&&Number.isSafeInteger(raw.revision)&&raw.revision>0)revision=raw.revision}catch(e){}existing[String(doc.id)]=revision});
+    var stamp=firebase.firestore.FieldValue.serverTimestamp(),batch=db.batch();
+    plan.domains.forEach(function(domain){var known=Number(_domainRevisions[domain]||0),next=Math.max(existing[domain]||0,Number.isSafeInteger(known)&&known>0?known:0)+1;revisions[domain]=next;batch.set(domainsRef.doc(domain),{data:_clone(plan.state[domain]),deleted:false,revision:next,schemaVersion:LIFEHUB_SCHEMA_VERSION,updatedAt:stamp,updatedBy:_clientId})});
+    Object.keys(existing).forEach(function(id){if(!Object.prototype.hasOwnProperty.call(revisions,id)){removed.push(id);batch.delete(domainsRef.doc(id))}});
+    if(plan.domains.length+removed.length+1>LIFEHUB_CLOUD_REPLACE_MAX_WRITES){var large=new Error('Cloud replacement exceeds one batch');large._lifeHubReplaceCode='too-large';throw large}
+    // set() without merge replaces the whole root, so the legacy state blob and
+    // every other legacy root field are removed in the same atomic commit.
+    batch.set(syncDoc,{domainStorage:true,schemaVersion:LIFEHUB_SCHEMA_VERSION,syncEpoch:epoch,replacedAt:stamp,updatedAt:stamp,updatedBy:_clientId});
+    return _withCloudReplaceTimeout(batch.commit());
+  }).then(function(){
+    var transaction=_captureSyncTransactionState(),localSaved=true;
+    STATE=_clone(plan.state);_cloudData={};_domainExists={};plan.domains.forEach(function(domain){_cloudData[domain]=_clone(plan.state[domain]);_domainExists[domain]=true});_domainRevisions=_clone(revisions);_pendingDomains={};_syncConflicts={};_localSnapshots=_clone(STATE);
+    _domainSnapshotLoaded=true;_bootstrapCloudReadFailed=false;_bootstrapDirtyDomains={};_pendingSplitRecovery=null;_pendingCrossTabRepair=null;_lastCloudUpdatedAt=new Date().toISOString();_rootMetadataDisposition='none';_epochAdoptionPending=null;_epochAdoptionExported=null;
+    try{_commitSyncRecordsOrRestore(transaction)}catch(error){localSaved=false}
+    if(localSaved)localSaved=_storeLocalSyncEpoch(epoch);
+    _cloudIssue=null;_cancelSyncRetry(true);_cloudReplaceBusy=false;_syncWriting=false;_updateSyncPresentation();_rerenderCurrentPage();
+    return {ok:true,localSaved:localSaved,epoch:epoch,written:plan.domains.slice(),removed:removed.slice(),message:localSaved?'The cloud copy now matches this device. Sync is back on.':'The cloud copy now matches this device. Reload Life Hub to finish setting up sync here.'};
+  }).catch(function(error){
+    _cloudReplaceBusy=false;_syncWriting=false;console.warn(_safeSyncLog(error,'write',{area:'Root metadata'}));_updateSyncPresentation();
+    var code=error&&error._lifeHubReplaceCode?error._lifeHubReplaceCode:_cloudBehaviorCode(error);
+    return _cloudReplaceFailure(code==='permission-denied'||code==='unauthenticated'||code==='too-large'?code:'failed');
+  });
+}
+function openCloudReplace(){
+  var modal=document.getElementById('modal'),content=document.getElementById('modal-content');if(!modal||!content)return false;content.textContent='';
+  var title=document.createElement('h2');title.textContent='Replace cloud with this device';content.appendChild(title);
+  var sub=document.createElement('div');sub.className='modal-sub';sub.textContent='The cloud copy will be overwritten with the data on this device. Anything that exists only in the cloud copy will be removed from sync.';content.appendChild(sub);
+  var list=document.createElement('ul');list.className='cloud-replace-list';['A backup of this device downloads first.','Other devices switch to the new cloud copy the next time they open Life Hub, and keep a copy of their old data.','If anything goes wrong, this device keeps all of its data and you can try again.'].forEach(function(text){var item=document.createElement('li');item.textContent=text;list.appendChild(item)});content.appendChild(list);
+  var field=document.createElement('div');field.className='field';var label=document.createElement('label');label.setAttribute('for','cloud-replace-confirm');label.textContent='Type REPLACE to confirm';field.appendChild(label);
+  var input=document.createElement('input');input.id='cloud-replace-confirm';input.type='text';input.autocomplete='off';input.setAttribute('autocapitalize','characters');input.setAttribute('autocorrect','off');input.spellcheck=false;input.setAttribute('autofocus','');field.appendChild(input);content.appendChild(field);
+  var status=document.createElement('p');status.className='sync-copy-status cloud-replace-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');content.appendChild(status);
+  var actions=document.createElement('div');actions.className='modal-btns';
+  var cancel=document.createElement('button');cancel.type='button';cancel.className='btn';cancel.textContent='Cancel';cancel.addEventListener('click',function(){closeModal()});actions.appendChild(cancel);
+  var confirmButton=document.createElement('button');confirmButton.type='button';confirmButton.className='btn btn-accent';confirmButton.textContent='Replace cloud';confirmButton.disabled=true;actions.appendChild(confirmButton);content.appendChild(actions);
+  input.addEventListener('input',function(){confirmButton.disabled=_cloudReplaceBusy||input.value.trim()!=='REPLACE'});
+  confirmButton.addEventListener('click',function(){
+    if(input.value.trim()!=='REPLACE'||_cloudReplaceBusy)return;confirmButton.disabled=true;cancel.disabled=true;input.disabled=true;status.textContent='Downloading a backup, then replacing the cloud copy…';
+    replaceCloudWithThisDevice().then(function(result){
+      status.textContent=result.message;cancel.disabled=false;
+      if(result.ok){cancel.textContent='Close';confirmButton.style.display='none';if(typeof showCelebrationToast==='function')showCelebrationToast('Cloud copy replaced','☁️');if(typeof renderSettingsV75==='function')renderSettingsV75()}
+      else{input.disabled=false;confirmButton.disabled=input.value.trim()!=='REPLACE'}
+    });
+  });
+  if(typeof presentModal==='function')presentModal();else modal.style.display='flex';return true;
 }
 
 function _downloadJson(payload,name){var blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});var url=URL.createObjectURL(blob);var a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url)},0)}
