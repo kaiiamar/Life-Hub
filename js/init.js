@@ -303,185 +303,11 @@ loadFromCloud(function(){
     if(typeof ensureHabitProvenance==='function')ensureHabitProvenance(_stepsHabit);
     if(typeof ensureHabitLifecycle==='function')ensureHabitLifecycle(_stepsHabit);
     if(typeof habitLifecycleStatus==='function'&&habitLifecycleStatus(_stepsHabit,new Date())!=='active'&&typeof _setHabitLifecycleKind==='function')_setHabitLifecycleKind(_stepsHabit,null,_reentryToday);
-
-    if(!STATE.trainingEvents.some(function(e){return e&&e.id==='75-day-challenge-2026-10-03'})){
-      STATE.trainingEvents.push({id:'75-day-challenge-2026-10-03',name:'75-day challenge begins',date:'2026-10-03',note:'Rules to be added when confirmed'});
-    }
     }
     STATE.__rehabHabitV1=true;
     STATE.__injuryReentryV1=true;
     saveState({suppressUndo:true});
   }
-
-  // ---- 75 ME CHALLENGE (one-shot) ----------------------------------------
-  // Seed the 5 Oct–18 Dec challenge after cloud data loads. Canonical habit,
-  // water and workout records remain the only completion sources; the challenge
-  // domain stores configuration only, so a missed day never mutates the dates or
-  // restarts the calendar. saveState protects every existing history.
-  if(typeof reconcileDailyBasicsState!=='function'&&!STATE.__challenge75V1){
-    var _challengeStart='2026-10-05',_challengeEnd='2026-12-18',_challengeArchive='2026-12-19';
-    if(!STATE.challenges||typeof STATE.challenges!=='object'||Array.isArray(STATE.challenges))STATE.challenges={};
-    if(!Array.isArray(STATE.habits))STATE.habits=[];
-    if(!Array.isArray(STATE.trainingEvents))STATE.trainingEvents=[];
-
-    function _challengeHabit(spec){
-      var habit=STATE.habits.find(function(h){return h&&h.id===spec.id});
-      var challengeOwned=!!habit;
-      if(!habit&&spec.aliases){
-        var matches=STATE.habits.filter(function(h){return h&&spec.aliases.some(function(name){return String(h.name||'').trim().toLowerCase()===name.toLowerCase()})&&habitFrequency(h)===spec.freq});
-        if(matches.length===1)habit=matches[0];
-      }
-      if(!habit){
-        habit={id:spec.id,name:spec.name,freq:spec.freq,badge:spec.badge,icon:spec.icon,anchor:spec.anchor||'anytime',note:spec.note,integrationKeys:[],provenanceVersion:1,logProvenance:{},logs:{},startDate:_challengeStart,lifecycle:{version:1,inactivePeriods:[{kind:'archived',from:_challengeArchive,to:null}]}};
-        if(spec.detailsTitle)habit.detailsTitle=spec.detailsTitle;
-        if(spec.details)habit.details=spec.details;
-        STATE.habits.push(habit);challengeOwned=true;
-      }
-      // Only records carrying the stable challenge id are managed by this
-      // migration. An adopted user-authored rhythm keeps its own presentation,
-      // lifecycle and history; the challenge merely references its canonical id.
-      if(challengeOwned&&habit.challengeSeedVersion!==1){
-        habit.name=spec.name;habit.freq=spec.freq;habit.badge=spec.badge;habit.icon=spec.icon;habit.anchor=spec.anchor||'anytime';habit.note=spec.note;
-        if(spec.detailsTitle)habit.detailsTitle=spec.detailsTitle;
-        if(spec.details)habit.details=spec.details;
-        if(!habit.startDate)habit.startDate=_challengeStart;
-        habit.challengeSeedVersion=1;
-      }
-      if(challengeOwned){
-        if(typeof ensureHabitLifecycle==='function')ensureHabitLifecycle(habit);
-        var hasChallengeEnd=(habit.lifecycle.inactivePeriods||[]).some(function(range){return range&&range.kind==='archived'&&range.from===_challengeArchive&&range.to===null});
-        if(!hasChallengeEnd)(habit.lifecycle.inactivePeriods||(habit.lifecycle.inactivePeriods=[])).push({kind:'archived',from:_challengeArchive,to:null});
-      }
-      if(typeof ensureHabitProvenance==='function')ensureHabitProvenance(habit);
-      if(typeof ensureHabitLifecycle==='function')ensureHabitLifecycle(habit);
-      return {id:habit.id,challengeOwned:challengeOwned};
-    }
-
-    var _challengeSteps=STATE.habits.find(function(h){return h&&h.id==='steps-towards-10k-v1'});
-    var _challengeStepsManaged=!!_challengeSteps;
-    if(!_challengeSteps){
-      _challengeSteps=STATE.habits.find(function(h){return h&&/^daily steps$/i.test((h.name||'').trim())})
-        ||STATE.habits.find(function(h){return h&&/^(build towards )?10,?000 steps$/i.test((h.name||'').trim())});
-    }
-    if(!_challengeSteps){
-      _challengeSteps={id:'steps-towards-10k-v1',name:'10,000 steps',freq:'daily',badge:'fit',icon:'👟',note:'Tick when 10,000 steps are reached.',anchor:'anytime',integrationKeys:[],provenanceVersion:1,logProvenance:{},logs:{},startDate:_challengeStart,lifecycle:{version:1,inactivePeriods:[{kind:'archived',from:_challengeArchive,to:null}]}};
-      STATE.habits.push(_challengeSteps);_challengeStepsManaged=true;_challengeStepsCreated=true;
-    }
-    // The stable app-managed step rhythm can adopt the exact challenge rule.
-    // A user-authored alias keeps its own name, notes, details and lifecycle.
-    if(_challengeStepsManaged&&_challengeSteps.challengeStepSeedVersion!==1){
-      _challengeSteps.name='10,000 steps';
-      _challengeSteps.note='Tick when 10,000 steps are reached. If symptoms increase, scale back, leave the day incomplete, and continue tomorrow—clinical guidance comes first.';
-      _challengeSteps.detailsTitle='Challenge step rule';
-      _challengeSteps.details=[{name:'Daily target',spec:'10,000 steps'},{name:'Workout rule',spec:'Walking does not count toward the separate 45 minutes'},{name:'Symptoms increase',spec:'Scale back and follow physio or GP advice'}];
-      _challengeSteps.challengeStepSeedVersion=1;
-    }
-    if(typeof ensureHabitProvenance==='function')ensureHabitProvenance(_challengeSteps);
-    if(typeof ensureHabitLifecycle==='function')ensureHabitLifecycle(_challengeSteps);
-
-    var _movement=_challengeHabit({id:'challenge-45min-movement-v1',aliases:['45-minute workout','45 minute workout'],name:'45-minute workout',freq:'daily',badge:'fit',icon:'⏱️',note:'Walking does not count. Use clinician-compatible cycling, swimming, physio plus mobility, or active recovery. Stop if symptoms increase.',detailsTitle:'What counts',details:[{name:'Duration',spec:'45 minutes'},{name:'Counts',spec:'Cycling · swimming · physio + mobility · active recovery'},{name:'Does not count',spec:'Walking'},{name:'Safety',spec:'Keep it clinician-compatible and stop if symptoms increase'}]});
-    var _duolingo=_challengeHabit({id:'challenge-duolingo-v1',aliases:['Duolingo'],name:'Duolingo',freq:'daily',badge:'car',icon:'🦉',note:'Complete at least one lesson or practice session.',anchor:'evening'});
-    var _manna=_challengeHabit({id:'challenge-manna-v1',aliases:['Manna'],name:'Manna',freq:'daily',badge:'per',icon:'📖',note:'Complete the daily Manna lesson or practice session.',anchor:'morning'});
-    var _food=_challengeHabit({id:'challenge-whole-food-v1',aliases:['Whole-food day','Whole foods'],name:'Whole-food day',freq:'daily',badge:'fit',icon:'🥗',note:'Prioritise whole or minimally processed foods and no unhealthy takeaway. A planned balanced restaurant meal is allowed.',detailsTitle:'Food rule',details:[{name:'Aim for',spec:'Whole or minimally processed meals'},{name:'Avoid',spec:'Unplanned unhealthy takeaway'},{name:'Allowed',spec:'Planned balanced restaurant meal'}]});
-    var _alcohol=_challengeHabit({id:'challenge-alcohol-rule-v1',aliases:['Alcohol rule followed'],name:'Alcohol rule followed',freq:'daily',badge:'per',icon:'🥂',note:'No alcohol except for a special occasion decided in advance. Tick when the rule was followed.'});
-    var _career=_challengeHabit({id:'challenge-career-focus-v1',aliases:['Career focus'],name:'Career focus',freq:'3x/week',badge:'car',icon:'💼',note:'Three intentional career blocks each week. Applications, networking, CV or LinkedIn work, interview preparation and relevant skills training all count.',detailsTitle:'What counts as Career Focus',details:[{name:'Apply',spec:'Tailored applications'},{name:'Connect',spec:'Networking · recruiter contact · follow-up'},{name:'Prepare',spec:'CV · LinkedIn · interview practice'},{name:'Build skills',spec:'Relevant training or portfolio work'}]});
-
-    if(!STATE.waterSettings)STATE.waterSettings={};
-    if(!Number(STATE.waterSettings.target))STATE.waterSettings.target=8;
-    if(!Number(STATE.waterSettings.glassMl))STATE.waterSettings.glassMl=250;
-
-    var _existingChallenge=STATE.challenges[LEGACY_CHALLENGE_75_ID]||{};
-    var _challengeGlassMl=Number(_existingChallenge.waterGlassMl)||Number(STATE.waterSettings.glassMl)||250;
-    STATE.challenges[LEGACY_CHALLENGE_75_ID]=Object.assign({},_existingChallenge,{
-      id:LEGACY_CHALLENGE_75_ID,title:'75 Me Challenge',startDate:_challengeStart,endDate:_challengeEnd,continuation:'continue',waterTargetMl:2000,waterGlassMl:_challengeGlassMl,
-      habitIds:{steps:_challengeSteps.id,movement:_movement.id,duolingo:_duolingo.id,manna:_manna.id,food:_food.id,alcohol:_alcohol.id,career:_career.id}
-    });
-
-    var _challengeEvent=STATE.trainingEvents.find(function(e){return e&&e.id==='75-day-challenge-2026-10-03'})
-      ||STATE.trainingEvents.find(function(e){return e&&/^75-day challenge begins$/i.test(e.name||'')&&(e.date==='2026-10-03'||e.date==='2026-10-05')});
-    if(_challengeEvent){_challengeEvent.name='75 Me Challenge begins';_challengeEvent.date=_challengeStart;_challengeEvent.note='75 Me Challenge · ends 18 December 2026';}
-    else STATE.trainingEvents.push({id:'75-day-challenge-2026-10-05',name:'75 Me Challenge begins',date:_challengeStart,note:'75 Me Challenge · ends 18 December 2026'});
-
-    STATE.__challenge75V1=true;
-    saveState({suppressUndo:true});
-  }
-
-  // ---- 75 ME PRESENTATION NAME (one-shot) --------------------------------
-  // Existing users already ran the original challenge seed. Rename only the
-  // challenge definition and its deterministic event; completion data and dates
-  // remain untouched.
-  if(typeof reconcileDailyBasicsState!=='function'&&!STATE.__challenge75NameV1){
-    if(STATE.challenges&&STATE.challenges[LEGACY_CHALLENGE_75_ID])STATE.challenges[LEGACY_CHALLENGE_75_ID].title='75 Me Challenge';
-    (STATE.trainingEvents||[]).forEach(function(event){
-      if(!event)return;
-      if(event.id==='75-day-challenge-2026-10-03'||event.id==='75-day-challenge-2026-10-05'||/^75-day challenge begins$/i.test(event.name||'')){
-        event.name='75 Me Challenge begins';event.note='75 Me Challenge · ends 18 December 2026';
-      }
-    });
-    STATE.__challenge75NameV1=true;
-    saveState({suppressUndo:true});
-  }
-
-  // ---- WINTER ARC: 75 ME TRAINING PLAN V1 (one-shot) ---------------------
-  // Activate the immutable dated definition without rewriting the legacy v6
-  // prescription, old challenge, generic workouts, runs, weight, water or habit
-  // history. New evidence stores start empty; only an existing sleep value is
-  // copied into a missing daily check-in field.
-  if(typeof reconcileDailyBasicsState!=='function'&&(!STATE.__winterArcV1||!STATE.challenges||!STATE.challenges['winter-arc-75-me-v1']||STATE.challenges['winter-arc-75-me-v1'].startDate!=='2026-10-05'||STATE.challenges['winter-arc-75-me-v1'].endDate!=='2026-12-18')){
-    var _winterPlan=typeof WINTER_ARC_TRAINING_V1!=='undefined'?WINTER_ARC_TRAINING_V1:null;
-    if(_winterPlan){
-      if(!STATE.trainingSessions||Array.isArray(STATE.trainingSessions))STATE.trainingSessions={};
-      if(!STATE.dailyCheckIns||Array.isArray(STATE.dailyCheckIns))STATE.dailyCheckIns={};
-      if(!STATE.weeklyCheckIns||Array.isArray(STATE.weeklyCheckIns))STATE.weeklyCheckIns={};
-      if(!STATE.reading||Array.isArray(STATE.reading))STATE.reading={sessions:{},activeSessionId:null};
-      if(!STATE.reading.sessions||Array.isArray(STATE.reading.sessions))STATE.reading.sessions={};
-      if(STATE.reading.activeSessionId===undefined)STATE.reading.activeSessionId=null;
-      if(!STATE.cycle||Array.isArray(STATE.cycle))STATE.cycle={};
-      if(!STATE.cycle.settings||Array.isArray(STATE.cycle.settings))STATE.cycle.settings={};
-      if(!Number(STATE.cycle.settings.defaultLengthDays))STATE.cycle.settings.defaultLengthDays=_winterPlan.cycle.defaultLengthDays;
-      if(!Array.isArray(STATE.cycle.observedStarts))STATE.cycle.observedStarts=[];
-      if(!Array.isArray(STATE.cycle.estimates)||!STATE.cycle.estimates.length)STATE.cycle.estimates=_winterPlan.cycle.estimatedStarts.slice();
-      STATE.cycle.estimateLabel=_winterPlan.cycle.predictionLabel;
-      STATE.cycle.knownReference={date:_winterPlan.cycle.knownDate,cycleDay:_winterPlan.cycle.knownCycleDay};
-
-      Object.keys(STATE.mood||{}).forEach(function(key){
-        var sleep=Number(STATE.mood[key]&&STATE.mood[key].sleep);
-        if(!Number.isFinite(sleep)||sleep<0)return;
-        if(!STATE.dailyCheckIns[key])STATE.dailyCheckIns[key]={date:key};
-        if(STATE.dailyCheckIns[key].sleepHours===undefined)STATE.dailyCheckIns[key].sleepHours=sleep;
-      });
-
-      function _winterHabit(id,name,icon,anchor){
-        var habit=(STATE.habits||[]).find(function(item){return item&&item.id===id});
-        if(habit)return habit;
-        habit={id:id,name:name,freq:'daily',badge:'per',icon:icon,anchor:anchor,note:'Canonical 75 Me evidence.',startDate:_winterPlan.startDate,lifecycle:{version:1,inactivePeriods:[]},integrationKeys:[],provenanceVersion:1,logProvenance:{},logs:{}};
-        STATE.habits.push(habit);return habit;
-      }
-      var _legacyChallenge=STATE.challenges&&STATE.challenges['intentional-75-2026'];
-      var _duolingoId=_legacyChallenge&&_legacyChallenge.habitIds&&_legacyChallenge.habitIds.duolingo;
-      var _mannaId=_legacyChallenge&&_legacyChallenge.habitIds&&_legacyChallenge.habitIds.manna;
-      var _duolingo=(STATE.habits||[]).find(function(h){return h&&h.id===_duolingoId})||_winterHabit('challenge-duolingo-v1','Duolingo','🦉','evening');
-      var _manna=(STATE.habits||[]).find(function(h){return h&&h.id===_mannaId})||_winterHabit('challenge-manna-v1','Manna','📖','morning');
-      ['steps','movement','food','alcohol'].forEach(function(key){var id=_legacyChallenge&&_legacyChallenge.habitIds&&_legacyChallenge.habitIds[key],habit=(STATE.habits||[]).find(function(item){return item&&item.id===id});if(!habit)return;if(typeof ensureHabitLifecycle==='function')ensureHabitLifecycle(habit);var ranges=habit.lifecycle&&habit.lifecycle.inactivePeriods||[],open=ranges.find(function(range){return range&&range.kind==='archived'&&range.to===null});if(open){if(open.from>_winterPlan.startDate)open.from=_winterPlan.startDate}else ranges.push({kind:'archived',from:_winterPlan.startDate,to:null})});
-      if(!STATE.challenges||Array.isArray(STATE.challenges))STATE.challenges={};
-      var _winterExisting=STATE.challenges[_winterPlan.challenge.id]||{};
-      STATE.challenges[_winterPlan.challenge.id]=Object.assign({},_winterExisting,{
-        id:_winterPlan.challenge.id,title:'Winter Arc: 75 Me',startDate:_winterPlan.startDate,endDate:_winterPlan.endDate,
-        continuation:'continue',definitionVersion:1,planId:_winterPlan.id,planVersion:_winterPlan.version,
-        activatedAt:_winterExisting.activatedAt||new Date().toISOString(),waterTargetMl:_winterPlan.nutrition.waterTargetMl,
-        waterGlassMl:Number(_winterExisting.waterGlassMl)||Number(STATE.waterSettings&&STATE.waterSettings.glassMl)||250,
-        ruleIds:_winterPlan.challenge.rules.map(function(rule){return rule.id}),habitIds:{duolingo:_duolingo.id,manna:_manna.id}
-      });
-      STATE.__winterArcV1=true;
-      saveState({suppressUndo:true});
-    }
-  }
-
-  // ---- WINTER ARC HABIT INTEGRATION V2 (one-shot) ------------------------
-  // Reconnect only the canonical Steps rhythm and provenance-backed workout
-  // evidence. Rich Water, Reading, Alcohol and Whole-food stores remain the
-  // single source of truth; Duolingo, Manna and Career keep their existing IDs.
-  if(typeof reconcileDailyBasicsState!=='function'&&!STATE.__winterArcHabitIntegrationV2&&typeof migrateWinterArcHabitIntegrationV2==='function')migrateWinterArcHabitIntegrationV2();
 
   // ---- RETIRE RUNNING FROM HABITS (one-shot) ------------------------------
   // Running now lives in the training plan (logged per session with pace/detail),
@@ -728,7 +554,7 @@ function urlBase64ToUint8Array(base64String){
 }
 function getReminders(){
   if(!Array.isArray(STATE.reminders)&&typeof LIFE_HUB_V75_REMINDER_DEFAULTS!=='undefined')STATE.reminders=JSON.parse(JSON.stringify(LIFE_HUB_V75_REMINDER_DEFAULTS));
-  var allowed={'aws-study':true,'skincare-am':true,'skincare-pm':true,'monthly-reset':true};
+  var allowed={'skincare-am':true,'skincare-pm':true,'monthly-reset':true};
   return (STATE.reminders||[]).filter(function(item){return item&&allowed[item.id]})
 }
 var _notifFired={};

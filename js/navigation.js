@@ -103,7 +103,7 @@ function focusSlateDays(days){
 // Water logging over `days`. `loggedDays` counts the days carrying at least one
 // glass, `glasses` the total logged across them, and `target` is the daily
 // preference — 8 when unset, the same fallback every existing water reader uses
-// (js/gratitude.js, js/planner.js, the waterSettings modal), so the calculator
+// (js/planner.js, the waterSettings modal), so the calculator
 // and the cards never disagree about what the target is. The window is walked
 // rather than the store, so a day repeated in `days` is counted once.
 // Sole definition of the water measure. Requirements 12.4, 12.5.
@@ -353,7 +353,7 @@ function nav(page,onComplete){
       var moreBtn=document.getElementById('topnav-more-btn');
       if(moreBtn)moreBtn.classList.add('active');
     }
-    var titles={planner:'Today',dashboard:'Dashboard',tracker:'Tracker',goals:'Goals',habits:'Habits',workout:'Movement',finance:'Finance',review:'Reviews',relationships:'Relationships',gratitude:'Gratitude',watchlist:'Watch List',wishlist:'Wishlist',skincare:'Skincare',tasks:'Tasks','winter-arc':'Workout'};
+    var titles={planner:'Today',dashboard:'Dashboard',tracker:'Tracker',goals:'Goals',habits:'Habits',workout:'Movement',finance:'Finance',review:'Reviews',tasks:'Tasks','winter-arc':'Workout'};
     var mTitle=document.getElementById('mobile-title');if(mTitle)mTitle.textContent=titles[page]||'';
     closeSidebar();
     renderPage(page);
@@ -382,14 +382,13 @@ function subNav(section,tab,trigger){
   if(section==='finance'){renderFinance(tab);if(typeof Chart==='undefined')ensureChartJs(function(){renderFinance(tab)})}
   if(section==='workout'){if(tab==='calendar'&&typeof renderTrainingCalendar==='function')renderTrainingCalendar();if(tab==='history')renderAllWorkouts();if(tab==='body'){renderTrainingBody();if(typeof Chart==='undefined')ensureChartJs(renderTrainingBody)}if(tab==='fuel')renderTrainingFuel();if(tab==='overview')renderTrainingOverview()}
   if(section==='review'){if(tab==='monthly')renderMonthlyReview()}
-  if(section==='lists'){var addBtn=document.getElementById('lists-add-btn');if(tab==='watch'){renderWatchlist();if(addBtn)addBtn.setAttribute('onclick',"openModal('addWatchItem')")}else if(tab==='wish'){renderWishlist();if(addBtn)addBtn.setAttribute('onclick',"openModal('addWishItem')")}}
 }
 
 function trainingTabKeydown(event){
   if(['ArrowLeft','ArrowRight','Home','End'].indexOf(event.key)===-1)return;var tabs=Array.prototype.slice.call(document.querySelectorAll('#page-workout .page-tab[data-tab]')),index=tabs.indexOf(event.currentTarget),next=index;if(event.key==='Home')next=0;else if(event.key==='End')next=tabs.length-1;else if(event.key==='ArrowRight')next=(index+1)%tabs.length;else next=(index-1+tabs.length)%tabs.length;event.preventDefault();var target=tabs[next];if(target){target.focus();subNav('workout',target.getAttribute('data-tab'),target)}
 }
 
-function renderPage(page){if(page==='planner')renderPlanner();if(page==='dashboard')renderDashboard();if(page==='habits')renderHabits();if(page==='workout'){renderWorkout();var bodyTab=document.getElementById('workout-body');if(bodyTab&&bodyTab.classList.contains('active')&&typeof Chart==='undefined')ensureChartJs(renderTrainingBody)}if(page==='finance'){renderFinance('plan');if(typeof Chart==='undefined')ensureChartJs(function(){renderFinance('plan')})}if(page==='review')renderReview();if(page==='relationships')renderRelationships();if(page==='gratitude')renderGratitude();if(page==='lists'){renderWatchlist();renderWishlist()}if(page==='skincare')renderSkincare();if(page==='tasks')renderTasksArchive();if(page==='winter-arc'&&typeof renderWinterArcPage==='function')renderWinterArcPage();}
+function renderPage(page){if(page==='planner')renderPlanner();if(page==='dashboard')renderDashboard();if(page==='habits')renderHabits();if(page==='workout'){renderWorkout();var bodyTab=document.getElementById('workout-body');if(bodyTab&&bodyTab.classList.contains('active')&&typeof Chart==='undefined')ensureChartJs(renderTrainingBody)}if(page==='finance'){renderFinance('plan');if(typeof Chart==='undefined')ensureChartJs(function(){renderFinance('plan')})}if(page==='review')renderReview();if(page==='tasks')renderTasksArchive();if(page==='winter-arc'&&typeof renderWinterArcPage==='function')renderWinterArcPage();}
 
 var sidebarReturnFocus=null;
 function setSidebarOpen(open){

@@ -38,7 +38,7 @@ describe('v75 date rules and action priority',function(){
   });
 });
 
-describe('v75 Daily Basics, study, and finance models',function(){
+describe('v75 Daily Basics and finance models',function(){
   it('stores 500 ml water choices in the canonical glass-unit store',function(){
     const base=createHarness({today:'2026-11-16'});base.state.waterSettings={glassMl:300};
     const {window,state}=installV75('2026-11-16',base.state);
@@ -48,18 +48,6 @@ describe('v75 Daily Basics, study, and finance models',function(){
     expect(state.water['2026-11-16']*300).toBeCloseTo(2000,8);
     expect(window.clearWaterV75()).toBe(true);
     expect(state.water['2026-11-16']).toBeUndefined();
-  });
-
-  it('counts only study sessions of at least 30 minutes and stops after December',function(){
-    const h=installV75('2026-11-16',createHarness({today:'2026-11-16'}).state);
-    expect(h.window.logStudyMinutesV75(29,'',14)).toBe(true);
-    expect(h.window.studyWeekV75('2026-11-16').count).toBe(0);
-    expect(h.window.logStudyMinutesV75(30,'',14)).toBe(true);
-    expect(h.window.studyWeekV75('2026-11-16')).toMatchObject({count:1,target:3});
-    expect(h.window.studyDue('2026-11-16',13)).toBe(false);
-    expect(h.window.studyDue('2026-11-16',14)).toBe(false); // qualifying session already logged today
-    expect(h.window.studyActive('2026-12-31')).toBe(true);
-    expect(h.window.studyActive('2027-01-01')).toBe(false);
   });
 
   it('records each debt payment and savings transfer once',function(){
@@ -80,10 +68,10 @@ describe('v75 migration and current workout shape',function(){
     const base=createHarness({today:'2026-11-16'});base.state.reminders=[{id:'water',enabled:true,hour:13,minute:0}];base.state.goals=[];
     const {window,state}=installV75('2026-11-16',base.state);
     expect(window.migrateLifeHubV75().changed).toBe(true);
-    expect(state.reminders.filter(function(r){return r.enabled}).map(function(r){return r.id})).toEqual(['aws-study','skincare-am','skincare-pm','monthly-reset']);
+    expect(state.reminders.filter(function(r){return r.enabled}).map(function(r){return r.id})).toEqual(['skincare-am','skincare-pm','monthly-reset']);
     expect(state.reminders.find(function(r){return r.id==='water'}).enabled).toBe(false);
     expect(state.study.commitment).toMatchObject({targetPerWeek:3,minimumMinutes:30,time:'14:00',endDate:'2026-12-31'});
-    expect(state.reminders.find(function(r){return r.id==='aws-study'})).toMatchObject({startDate:'2026-11-16',endDate:'2026-12-31'});
+    expect(state.reminders.find(function(r){return r.id==='aws-study'})).toBeUndefined();
   });
 
   it('stores one strict effort value per exercise and grandfathers legacy set effort',function(){
@@ -111,8 +99,6 @@ describe('v75 migration and current workout shape',function(){
 
   it('allows reminder day edits while keeping the approved defaults',function(){
     const base=createHarness({today:'2026-11-16'});base.state.goals=[];const {window,state}=installV75('2026-11-16',base.state);window.migrateLifeHubV75();
-    expect(state.reminders.find(function(r){return r.id==='aws-study'}).schedule.days).toEqual([1,4,5]);
-    expect(window.toggleStudyDay(2,true)).toBe(true);expect(state.reminders.find(function(r){return r.id==='aws-study'}).schedule.days).toEqual([1,2,4,5]);
     expect(window.updateReminderV75('monthly-reset','monthlyWeekday',6)).toBe(true);expect(state.reminders.find(function(r){return r.id==='monthly-reset'}).schedule.weekday).toBe(6);
   });
 
@@ -134,23 +120,16 @@ describe('v75 active product surface',function(){
     const init=source('js/init.js');expect(init).toContain("timeZone:timeZone,reminders:reminders");expect(init).not.toContain('dedupeKey:r.id');
   });
 
-  it('shows AWS study only on a due day at or after 14:00',function(){
-    const before=installV75('2026-11-16',createHarness({today:'2026-11-16'}).state);
-    before.window.document.body.innerHTML='<div id="v75-dashboard"></div>';
-    before.window.renderDashboardV75();
-    expect(before.window.document.getElementById('v75-dashboard').textContent).not.toContain('TEMPORARY COMMITMENT');
-    expect(before.window.logStudyMinutesV75(30)).toBe(false);
-
+  it('never shows AWS study',function(){
     const due=installV75('2026-11-16',createHarness({today:'2026-11-16'}).state);
     const BaseDate=due.window.Date;
     due.window.Date=class extends BaseDate{constructor(...args){super(...(args.length?args:['2026-11-16T14:00:00']))}static now(){return new BaseDate('2026-11-16T14:00:00').getTime()}};
     due.window.document.body.innerHTML='<div id="v75-dashboard"></div>';
     due.window.renderDashboardV75();
-    expect(due.window.document.getElementById('v75-dashboard').textContent).toContain('TEMPORARY COMMITMENT');
-    expect(due.window.logStudyMinutesV75(30)).toBe(true);
-
-    const tuesday=installV75('2026-11-17',createHarness({today:'2026-11-17'}).state);
-    expect(tuesday.window.logStudyMinutesV75(30,'',14)).toBe(false);
+    const text=due.window.document.getElementById('v75-dashboard').textContent;
+    expect(text).not.toContain('TEMPORARY COMMITMENT');
+    expect(text).not.toContain('AWS');
+    expect(due.window.logStudyMinutesV75).toBeUndefined();
   });
 
   it('renders reset trends and readable current and legacy archives',function(){

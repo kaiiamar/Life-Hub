@@ -206,7 +206,6 @@ function plannerTabKeydown(event){
 }
 
 function openToday(tab){plannerActiveTab=['today','career'].indexOf(tab)!==-1?tab:'today';nav('planner')}
-function open75MeTab(tab){openToday(tab)}
 
 function renderPlannerTab(tab){
   if(tab==='today')renderPlannerToday();
@@ -263,7 +262,6 @@ var PLANNER_CARDS={
   now:        {host:'planner-now-card',      build:function(todayKey){return typeof routineNowCard==='function'?routineNowCard(todayKey):''}},
   checkin:    {host:'planner-checkin-card',  build:function(todayKey){return typeof routineCheckinCard==='function'?routineCheckinCard(todayKey):''}},
   sunday:     {host:'planner-sunday-card',   build:function(todayKey){return typeof routineSundayCard==='function'?routineSundayCard(todayKey):''}},
-  study:      {host:'planner-study-card',    build:function(todayKey){return typeof routineStudyCard==='function'?routineStudyCard(todayKey):''}},
   habits:     {host:'planner-habits-card',   build:function(){return plannerHabitCard()}},
   focus:      {host:'planner-focus-card',    build:function(todayKey){return plannerFocusCard(todayKey)}},
   suggested:  {host:'pc-suggested',          build:function(todayKey){return plannerSuggestedCard(todayKey)}},
@@ -296,15 +294,15 @@ var PLANNER_FOCUS_SLATE_CARDS=['focus','schedule'];
 // two first-action cards, with the evening sweep near the end so it never
 // interrupts them and the Inbox last as the quiet sorting surface.
 function plannerTodayOrder(){
-  return ['reminders','now','basics','sunday','training','habits','study','checkin','focus','schedule','capture'];
+  return ['reminders','now','basics','sunday','training','habits','checkin','focus','schedule','capture'];
 }
 
 // ── Quiet-day re-entry ─────────────────────────────────────
 // The Quiet_Day_Threshold: the gap length, in whole days, at which Life Hub
 // treats the stretch as a Quiet_Period and greets the return (R6.2).
 var QUIET_DAY_THRESHOLD=2;
-// Session-scoped dismissal, matching the gratitude flashback's precedent
-// (js/gratitude.js gratitudeFlashbackDismiss) — the key holds the day it was
+// Session-scoped dismissal, matching the retired gratitude flashback's
+// precedent — the key holds the day it was
 // dismissed for, so a new day brings the card back (R6.6).
 var REENTRY_DISMISS_KEY='lh_reentry_dismissed';
 
@@ -1402,8 +1400,8 @@ function plannerWaterCard(){
 }
 
 // Re-render the cards a logged glass of water changes. Kept under this name
-// because logWaterGlass() in js/gratitude.js calls it through a `typeof` guard
-// and must keep finding it (R17.1, R17.5).
+// because the retired logWaterGlass() called it through a `typeof` guard
+// (R17.1, R17.5).
 //
 // `welcome` is in the set because a glass of water is an Activity_Event:
 // dayHadActivity() counts STATE.water, so the first glass of the day turns today
@@ -2055,9 +2053,8 @@ function plannerRestoreCareerDrafts(snapshots){
 function renderPlannerCareer(){
   var el=document.getElementById('planner-career');if(!el)return;
   var drafts=plannerCareerDraftSnapshot();
-  var wkKey=weekKey(new Date()),todayKey=localDateKey(new Date());
-  var html=(typeof renderChallenge75CareerCard==='function'?renderChallenge75CareerCard(todayKey):'');
-  html+=plannerWeekPrioritiesCard(wkKey);
+  var wkKey=weekKey(new Date());
+  var html=plannerWeekPrioritiesCard(wkKey);
   html+=plannerFixedTasksCard(wkKey);
   html+=plannerCaptureCard('planner-career-capture-card');
   html+=plannerInboxCard();

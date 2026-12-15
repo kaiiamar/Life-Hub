@@ -66,8 +66,8 @@ export function createHarness(options={}){
   window.closeModal=function(){window.document.getElementById('modal').style.display='none'};
   window.eval(source('js/habits.js'));
   window.eval(source('js/training-plan-v1.js'));
-  window.eval(source('js/winter-arc.js'));
-  window.eval(source('js/challenge.js'));
+  window.eval(source('js/workout-engine.js'));
+  window.eval(source('js/daily-basics.js'));
   return {window,document:window.document,state:window.STATE,emitted:emitted,loadPersistence:function(){window.eval(source('js/persistence.js'))}};
 }
 

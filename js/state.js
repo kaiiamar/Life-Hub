@@ -222,7 +222,6 @@ var DEFAULT_STATE = {
   netWorthSnapshots:[],
   // Stable v75 schedules. Skincare reminders create no completion records.
   reminders:[
-    {id:'aws-study',label:'AWS study',emoji:'📘',message:'AWS study is ready when you are. Log your actual minutes in Life Hub.',enabled:true,schedule:{type:'weekly',days:[1,4,5],time:'14:00'},startDate:'2026-11-16',endDate:'2026-12-31'},
     {id:'skincare-am',label:'Morning skincare',emoji:'☀️',message:'Morning skincare.',enabled:true,schedule:{type:'daily',time:'07:00'}},
     {id:'skincare-pm',label:'Evening skincare',emoji:'🌙',message:'Evening skincare.',enabled:true,schedule:{type:'daily',time:'22:00'}},
     {id:'monthly-reset',label:'Monthly Reset',emoji:'🌿',message:'Your Monthly Reset is ready.',enabled:true,schedule:{type:'monthly-last-weekday',weekday:0,time:'11:00'}}

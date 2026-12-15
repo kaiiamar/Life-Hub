@@ -38,7 +38,7 @@ describe('Winter Arc revision compatibility',function(){
       const result=window.validateLifeHubState(clone(window,{trainingSessions:{[session.id]:session}}),{importMode:true});
       expect(result,{revision:revision,errors:result.errors}).toEqual({ok:true,errors:[]});
       window.STATE.trainingSessions[session.id]=session;
-      expect(window.winterArcDailyStatus(session.date).rows.find(function(rule){return rule.id==='workout'}).done).toBe(true);
+      expect(window.workoutOccurrenceForSession(session)).not.toBeNull();
       expect(window.JSON.stringify(window.STATE.trainingSessions[session.id])).toBe(before);
     });
   });

@@ -1,5 +1,5 @@
-// Winter Arc selectors, evidence rules, safety policy, logging and progression.
-// Raw user evidence is stored once; all challenge completion is derived here.
+// Workout engine: plan occurrences, movement overrides, daily check-ins and the session logger.
+// Historical Winter Arc occurrences stay resolvable for history and validation.
 (function(global){
   'use strict';
   var PLAN_ID='winter-arc-75-me-2026';
@@ -14,7 +14,6 @@
   function rotationPlan(){return global.DAILY_BASICS_RECURRING_PLAN_R2||null}
   function fixedPlan(){return global.DAILY_BASICS_RECURRING_PLAN_R3||null}
   var CHALLENGE_ID='winter-arc-75-me-v1';
-  var CHALLENGE_ARCHIVE_DATE='2026-12-19';
 
   function challengeSourceRecord(ruleId,key){return CHALLENGE_ID+'__'+ruleId+'__'+key}
 
@@ -188,11 +187,7 @@
   function plannedWorkoutCompletion(value){var status=movementDayStatus(value,STATE),key=dateKey(value),legacy=Object.keys(STATE.trainingSessions||{}).some(function(id){return canonicalSessionEvidence(STATE.trainingSessions[id],key)});return {date:key,complete:status.complete||status.kind==='alternative'||legacy,manual:status.complete&&status.kind!=='alternative',legacy:legacy,kind:status.kind,status:status}}
   function setPlannedWorkoutCompleted(value,present){return setMovementCompletion(value,present)}
 
-  function manualConfirmationForDate(value,ruleId){var confirmations=checkInForDate(value).manualConfirmations||{};return confirmations[ruleId]===true}
-  function setWinterArcManualConfirmation(value,ruleId,present){var key=dateKey(value),p=plan(),today=dateKey(new Date());if(['reading','workout','eating'].indexOf(ruleId)===-1||key<p.startDate||key>p.endDate||key>today)return false;var current=checkInForDate(key).manualConfirmations||{},next=clone(current);if(present)next[ruleId]=true;else delete next[ruleId];return saveDailyCheckIn(key,{manualConfirmations:Object.keys(next).length?next:null})}
 
-  function habitByChallengeKey(key){var c=(STATE.challenges||{})[CHALLENGE_ID]||{};var id=c.habitIds&&c.habitIds[key];return id?(STATE.habits||[]).find(function(h){return h&&h.id===id}):null}
-  function waterEvidence(key,target){var c=(STATE.challenges||{})[CHALLENGE_ID]||{},glassMl=Number(c.waterGlassMl||STATE.waterSettings&&STATE.waterSettings.glassMl||250),glasses=Number((STATE.water||{})[key]||0),ml=glasses*glassMl;return {done:ml>=target,ml:ml,targetMl:target,glasses:glasses,meta:ml+' / '+target+' ml'}}
   function readingSeconds(key){return Object.keys((STATE.reading&&STATE.reading.sessions)||{}).reduce(function(sum,id){var s=STATE.reading.sessions[id];return sum+(s&&s.date===key&&s.completedAt?Number(s.elapsedSec||0):0)},0)}
   function validRecurringBlockLogs(session){var expected=[['MOBILITY','Mobility',1200],['BEGINNER-PILATES','Beginner Pilates',1500]],logs=session.blockLogs;if(!Array.isArray(logs)||logs.length!==2)return false;return expected.every(function(item,index){var log=logs[index];return log&&Object.keys(log).every(function(key){return ['id','label','targetDurationSec','durationSec'].indexOf(key)!==-1})&&log.id===item[0]&&log.label===item[1]&&log.targetDurationSec===item[2]&&Number.isFinite(log.durationSec)&&log.durationSec>=0})}
   // Firestore returns map keys in its own order, so compare JSON with keys sorted.
@@ -213,40 +208,7 @@
     var expected=occurrence.exercises||[];if(!Array.isArray(session.exercises)||session.exercises.length!==expected.length)return false;return expected.every(function(def){var exercise=session.exercises.find(function(item){return item.exerciseId===def.id}),minimum=def.mode==='skill'?1:(def.fixedSets!==undefined?def.fixedSets:(def.phaseSets&&def.phaseSets[occurrence.phase.key]!==undefined?def.phaseSets[occurrence.phase.key]:occurrence.phase.mainSets));return exercise&&Array.isArray(exercise.sets)&&exercise.sets.length>=minimum&&exercise.sets.length<=12});
   }
   function canonicalSessionEvidence(session,key){if(!session||session.status!=='completed'||session.date!==key||!sessionMatchesOccurrence(session))return false;return isRecurringRevision(session.planContentRevision)?session.manualCompletion===true:(session.manualCompletion===true||Number(session.durationSec)>=2700)}
-  function qualifyingWorkoutSeconds(key){return Object.keys(STATE.trainingSessions||{}).reduce(function(sum,id){var s=STATE.trainingSessions[id];return sum+(canonicalSessionEvidence(s,key)?Math.max(Number(s.durationSec)||0,2700):0)},0)}
-  function winterArcRuleStatus(rule,value){
-    var key=dateKey(value),check=checkInForDate(key);
-    if(rule.evidence==='daily-steps'){var stepsHabit=habitByChallengeKey('steps'),steps=Number(check.steps||0);return {done:steps>=rule.target||!!(stepsHabit&&stepsHabit.logs&&stepsHabit.logs[key]),value:steps,target:rule.target,habitId:stepsHabit&&stepsHabit.id||null,meta:steps.toLocaleString()+' / '+rule.target.toLocaleString()}};
-    if(rule.evidence==='qualifying-session'){var confirmed=manualConfirmationForDate(key,'workout'),sec=qualifyingWorkoutSeconds(key);return {done:confirmed||sec>=rule.targetSeconds,value:confirmed?rule.targetSeconds:sec,target:rule.targetSeconds,manual:confirmed,meta:confirmed?'Confirmed 45+ min':sec>=rule.targetSeconds?'Recorded 45+ min':'Finish session or amend day'}}
-    if(rule.evidence==='water')return waterEvidence(key,rule.targetMl);
-    if(rule.evidence==='reading'){var read=readingSeconds(key),readingManual=manualConfirmationForDate(key,'reading');return {done:readingManual||read>=rule.targetSeconds,value:readingManual?rule.targetSeconds:read,target:rule.targetSeconds,manual:readingManual,meta:readingManual?'Confirmed 15 min':read>=rule.targetSeconds?'Recorded 15+ min':'Tap to confirm 15 min'}}
-    if(rule.evidence==='habit'){var habit=habitByChallengeKey(rule.habitKey);return {done:!!(habit&&habit.logs&&habit.logs[key]),habitId:habit&&habit.id||null}}
-    if(rule.evidence==='alcohol')return {done:check.alcoholState==='none'||check.alcoholState==='special-occasion',state:check.alcoholState||null,meta:check.alcoholState==='special-occasion'?'Special occasion':check.alcoholState==='none'?'No alcohol':'Choose result'};
-    if(rule.evidence==='manual-confirmation'){var manualConfirmation=manualConfirmationForDate(key,rule.confirmationKey);return {done:manualConfirmation,manual:manualConfirmation,meta:manualConfirmation?'Confirmed':'Tap to confirm'}}
-    return {done:false};
-  }
-  function winterArcDailyStatus(value){var p=plan(),key=dateKey(value),rows=(p?p.challenge.rules:[]).map(function(rule){return Object.assign({},clone(rule),winterArcRuleStatus(rule,key))});return {date:key,rows:rows,done:rows.filter(function(r){return r.done}).length,total:rows.length,complete:rows.length===8&&rows.every(function(r){return r.done})}}
 
-  function reconcileWinterArcHabitIntegrationV2(){
-    var p=plan(),challenge=STATE.challenges&&STATE.challenges[CHALLENGE_ID];if(!p||!challenge||!Array.isArray(STATE.habits))return false;
-    var legacy=STATE.challenges&&STATE.challenges['intentional-75-2026'],legacyStepsId=legacy&&legacy.habitIds&&legacy.habitIds.steps;
-    var stepsHabit=STATE.habits.find(function(habit){return habit&&habit.id==='steps-towards-10k-v1'})||STATE.habits.find(function(habit){return habit&&habit.id===legacyStepsId});if(!stepsHabit)return false;
-    ensureHabitProvenance(stepsHabit);ensureHabitLifecycle(stepsHabit);if(stepsHabit.integrationKeys.indexOf('lifehub.steps.10000')===-1)stepsHabit.integrationKeys.push('lifehub.steps.10000');
-    if(!stepsHabit.startDate||stepsHabit.startDate>p.startDate)stepsHabit.startDate=p.startDate;
-    // Winter Arc v1 archived legacy challenge habits from its start. Repair only
-    // that exact generated interval; specialized Water, Reading, Alcohol and
-    // Whole-food stores intentionally remain evidence-only rather than duplicate Habits.
-    (stepsHabit.lifecycle.inactivePeriods||[]).forEach(function(range){if(range&&range.kind==='archived'&&range.from===p.startDate&&range.to===null)range.from=CHALLENGE_ARCHIVE_DATE});
-    challenge.habitIds=Object.assign({},challenge.habitIds,{steps:stepsHabit.id});
-    Object.keys(STATE.dailyCheckIns||{}).forEach(function(key){var row=STATE.dailyCheckIns[key];if(key>=p.startDate&&key<=p.endDate&&row&&Number(row.steps)>=10000)applyHabitSource('lifehub.steps.10000',key,'challenge',challengeSourceRecord('steps',key))});
-    Object.keys(STATE.trainingSessions||{}).forEach(function(id){var session=STATE.trainingSessions[id];if(session&&canonicalSessionEvidence(session,session.date))applyHabitSource('lifehub.workout.any',session.date,'workout',session.id)});
-    Object.keys(STATE.dailyCheckIns||{}).forEach(function(key){var row=STATE.dailyCheckIns[key];if(key>=p.startDate&&key<=p.endDate&&row&&row.manualConfirmations&&row.manualConfirmations.workout===true)applyHabitSource('lifehub.workout.any',key,'challenge',challengeSourceRecord('workout',key))});
-    return true;
-  }
-  function migrateWinterArcHabitIntegrationV2(){
-    if(STATE.__winterArcHabitIntegrationV2)return true;var snapshot=clone(STATE);if(!reconcileWinterArcHabitIntegrationV2())return false;STATE.__winterArcHabitIntegrationV2=true;
-    if(!saveStateOrRollback(snapshot,{suppressUndo:true}))return false;return true;
-  }
 
   function previousExerciseContext(exerciseId,beforeDate){var rows=Object.keys(STATE.trainingSessions||{}).map(function(id){return STATE.trainingSessions[id]}).filter(function(s){return s&&s.status==='completed'&&s.date<beforeDate}).sort(function(a,b){return b.date.localeCompare(a.date)});for(var i=0;i<rows.length;i++){var found=(rows[i].exercises||[]).find(function(x){return x.exerciseId===exerciseId});if(found)return {exercise:found,session:rows[i],phase:rows[i].phase||(winterArcOccurrence(rows[i].date)||{}).phase||null}}return null}
   function previousExerciseResult(exerciseId,beforeDate){var context=previousExerciseContext(exerciseId,beforeDate);return context&&context.exercise||null}
@@ -348,8 +310,7 @@
 
   global.WINTER_ARC_PLAN_ID=PLAN_ID;global.WINTER_ARC_CHALLENGE_ID=CHALLENGE_ID;global.DAILY_BASICS_RECURRING_PLAN_ID=RECURRING_PLAN_ID;
   global.winterArcPlan=plan;global.recurringWorkoutPlan=recurringPlan;global.rotationWorkoutPlan=rotationPlan;global.fixedWorkoutPlan=fixedPlan;global.winterArcOccurrence=winterArcOccurrence;global.recurringWorkoutOccurrence=recurringWorkoutOccurrence;global.fixedWorkoutOccurrence=fixedWorkoutOccurrence;global.rotationOccurrence=rotationOccurrence;global.nextRotationCode=nextRotationCode;global.rotationCodeForDate=rotationCodeForDate;global.rotationWeek=rotationWeek;global.chooseMinimumSession=chooseMinimumSession;global.chooseFullSession=chooseFullSession;global.isRecurringWorkoutRevision=isRecurringRevision;global.ROTATION_EFFECTIVE_DATE=R2_EFFECTIVE_DATE;global.FIXED_SCHEDULE_EFFECTIVE_DATE=R3_EFFECTIVE_DATE;global.currentWorkoutOccurrence=currentWorkoutOccurrence;global.winterArcLegacyOccurrence=winterArcLegacyOccurrence;global.winterArcV13Occurrence=winterArcV13Occurrence;global.winterArcOccurrenceForSession=winterArcOccurrenceForSession;global.workoutOccurrenceForSession=workoutOccurrenceForSession;global.winterArcSessionsForDate=winterArcSessionsForDate;global.workoutSessionsForDate=winterArcSessionsForDate;global.winterArcCurrentSessionForDate=winterArcCurrentSessionForDate;global.currentWorkoutSessionForDate=winterArcCurrentSessionForDate;global.winterArcSessionForDate=winterArcSessionForDate;global.workoutSessionForDate=winterArcSessionForDate;global.winterArcSessionMatchesOccurrence=sessionMatchesOccurrence;global.workoutSessionMatchesOccurrence=sessionMatchesOccurrence;global.effectiveWinterArcOccurrence=effectiveWinterArcOccurrence;global.winterArcWeek=winterArcWeek;global.winterArcSafety=winterArcSafety;global.effectiveFixedOccurrence=effectiveFixedOccurrence;global.movementDayStatus=movementDayStatus;global.movementWeekSummary=movementWeekSummary;global.movementAlternativeForDate=movementAlternativeForDate;global.setMovementCompletion=setMovementCompletion;global.setMovementAlternative=setMovementAlternative;global.clearMovementAlternative=clearMovementAlternative;global.movementWeekKey=movementWeekKey;
-  global.winterArcDailyStatus=winterArcDailyStatus;global.winterArcRuleStatus=winterArcRuleStatus;global.checkInForDate=checkInForDate;global.buildDailyCheckInCandidate=buildDailyCheckInCandidate;global.saveDailyCheckIn=saveDailyCheckIn;global.setDailySteps=setDailySteps;global.plannedWorkoutCompletion=plannedWorkoutCompletion;global.setPlannedWorkoutCompleted=setPlannedWorkoutCompleted;global.manualConfirmationForDate=manualConfirmationForDate;global.setWinterArcManualConfirmation=setWinterArcManualConfirmation;global.reconcileWinterArcSessionSafety=reconcileWinterArcSessionSafety;
-  global.reconcileWinterArcHabitIntegrationV2=reconcileWinterArcHabitIntegrationV2;global.migrateWinterArcHabitIntegrationV2=migrateWinterArcHabitIntegrationV2;
+  global.checkInForDate=checkInForDate;global.buildDailyCheckInCandidate=buildDailyCheckInCandidate;global.saveDailyCheckIn=saveDailyCheckIn;global.setDailySteps=setDailySteps;global.plannedWorkoutCompletion=plannedWorkoutCompletion;global.setPlannedWorkoutCompleted=setPlannedWorkoutCompleted;global.reconcileWinterArcSessionSafety=reconcileWinterArcSessionSafety;
   global.readingSeconds=readingSeconds;
   global.buildTrainingSession=buildTrainingSession;global.startWinterArcSession=startWinterArcSession;global.updateTrainingSet=updateTrainingSet;global.updateTrainingBlockDuration=updateTrainingBlockDuration;global.sameAsLastTime=sameAsLastTime;global.setExerciseEffort=setExerciseEffort;global.finishWinterArcSession=finishWinterArcSession;global.removeWinterArcSession=removeWinterArcSession;
   global.nextExerciseSuggestion=nextExerciseSuggestion;global.epleyLoad=epleyLoad;global.winterArcOccurrenceId=occurrenceId;
@@ -408,12 +369,6 @@
   global.saveWinterArcWater=function(key){var input=document.getElementById('wa-quick-water'),count=Number(input&&input.value);if(!input||input.value===''||!Number.isInteger(count)||count<0||count>100){evidenceError('Enter a whole-number glass count between 0 and 100.');if(input)input.focus();return false}if(typeof setWaterGlasses!=='function'||!setWaterGlasses(key,count)){evidencePersistenceError('Water could not be saved.');return false}if(typeof closeModal==='function')closeModal();if(typeof showCelebrationToast==='function')showCelebrationToast('Water saved','✓');return true};
   global.clearWinterArcWater=function(key){if(typeof setWaterGlasses!=='function'||!setWaterGlasses(key,0)){evidencePersistenceError('Water could not be cleared.');return false}if(typeof closeModal==='function')closeModal();return true};
 
-  global.openWinterArcAlcohol=function(value){
-    var key=value||localDateKey(new Date()),row=checkInForDate(key),state=row.alcoholState||'',choice=function(value,label,copy){return '<button type="button" class="wa-evidence-choice'+(state===value?' selected':'')+'" aria-pressed="'+(state===value?'true':'false')+'" data-lifehub-click="saveWinterArcAlcohol(\''+key+'\',\''+value+'\')"><strong>'+label+'</strong><span>'+copy+'</span></button>'};
-    openEvidenceDialog('<div class="wa-modal-kicker">ALCOHOL</div><h2>Choose the result</h2><div class="modal-sub">'+esc(fmtDate(key))+' · alcohol is limited to special occasions decided in advance.</div>'+choice('none','No alcohol','The daily rule is complete.')+choice('special-occasion','Planned special occasion','The daily rule is complete.')+choice('outside-plan','Outside the plan','Recorded honestly; the daily rule remains incomplete.')+'<div class="modal-btns">'+(state?'<button type="button" class="btn btn-ghost" data-lifehub-click="clearWinterArcAlcohol(\''+key+'\')">Clear</button>':'')+'<button type="button" class="btn" data-lifehub-click="closeModal()">Cancel</button></div>','alcohol');
-  };
-  global.saveWinterArcAlcohol=function(key,state){if(['none','special-occasion','outside-plan'].indexOf(state)===-1)return false;return finishEvidenceSave(key,{alcoholState:state,alcoholNote:null},'Alcohol result saved')};
-  global.clearWinterArcAlcohol=function(key){return finishEvidenceSave(key,{alcoholState:null,alcoholNote:null},'Alcohol result cleared')};
 
   global.chooseWinterArcRecovery=function(key){if(saveDailyCheckIn(key,{sessionChoice:'recovery'})){reconcileWinterArcSessionSafety(key);if(typeof refreshPlannerCards==='function')refreshPlannerCards(['training']);if(typeof renderTrainingOverview==='function')renderTrainingOverview()}};
   global.chooseWinterArcFullRest=function(key){if(saveDailyCheckIn(key,{sessionChoice:'rest'})){reconcileWinterArcSessionSafety(key);if(typeof refreshPlannerCards==='function')refreshPlannerCards(['training']);if(typeof renderTrainingOverview==='function')renderTrainingOverview()}};
