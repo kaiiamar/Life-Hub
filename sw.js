@@ -5,7 +5,7 @@
 // supersedes the ?v= query strings on the script/style tags in index.html
 // (those are left in place — harmless). On activate, only stale Life Hub
 // shell/runtime caches are deleted; unrelated origin caches are preserved.
-var VERSION='v90';
+var VERSION='v91';
 var SHELL_PREFIX='lifehub-shell-';
 var RUNTIME_PREFIX='lifehub-runtime-';
 var CACHE=SHELL_PREFIX+VERSION;
@@ -24,7 +24,7 @@ var SHELL=[
   'physio-video-placeholder.svg',
   // Only the Dashboard cover is needed for an offline first paint. Other covers
   // and gallery photos are cached at runtime by the network-first branch below.
-  'assets/covers/sea-golden-shore.webp',
+  'assets/covers/today-coffee-journal.webp',
   'js/state.js',
   'js/persistence.js',
   'js/navigation.js',
