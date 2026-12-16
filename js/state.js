@@ -222,9 +222,11 @@ var DEFAULT_STATE = {
   netWorthSnapshots:[],
   // Stable v75 schedules. Skincare reminders create no completion records.
   reminders:[
+    {id:'today-v2',label:'Today',emoji:'🗓',message:'Today is open. Life Hub is ready when you are.',enabled:true,schedule:{type:'daily',time:'07:30'}},
     {id:'skincare-am',label:'Morning skincare',emoji:'☀️',message:'Morning skincare.',enabled:true,schedule:{type:'daily',time:'07:00'}},
     {id:'skincare-pm',label:'Evening skincare',emoji:'🌙',message:'Evening skincare.',enabled:true,schedule:{type:'daily',time:'22:00'}},
-    {id:'monthly-reset',label:'Monthly Reset',emoji:'🌿',message:'Your Monthly Reset is ready.',enabled:true,schedule:{type:'monthly-last-weekday',weekday:0,time:'11:00'}}
+    {id:'week-reset',label:'Week reset',emoji:'🧭',message:'New week. Two minutes to look at your 2027 board and pick this week\'s focus.',enabled:true,schedule:{type:'weekly',days:[0],time:'18:00'}},
+    {id:'monthly-reset',label:'Monthly check-in',emoji:'🌿',message:'Your monthly check-in is ready.',enabled:true,schedule:{type:'monthly-last-weekday',weekday:0,time:'11:00'}}
   ],
   water:{},
   // Hydration preferences: {target:glasses, glassMl:size}.

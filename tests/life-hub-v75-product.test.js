@@ -68,7 +68,7 @@ describe('v75 migration and current workout shape',function(){
     const base=createHarness({today:'2026-11-16'});base.state.reminders=[{id:'water',enabled:true,hour:13,minute:0}];base.state.goals=[];
     const {window,state}=installV75('2026-11-16',base.state);
     expect(window.migrateLifeHubV75().changed).toBe(true);
-    expect(state.reminders.filter(function(r){return r.enabled}).map(function(r){return r.id})).toEqual(['skincare-am','skincare-pm','monthly-reset']);
+    expect(state.reminders.filter(function(r){return r.enabled}).map(function(r){return r.id})).toEqual(['today-v2','skincare-am','skincare-pm','week-reset','monthly-reset']);
     expect(state.reminders.find(function(r){return r.id==='water'}).enabled).toBe(false);
     expect(state.study.commitment).toMatchObject({targetPerWeek:3,minimumMinutes:30,time:'14:00',endDate:'2026-12-31'});
     expect(state.reminders.find(function(r){return r.id==='aws-study'})).toBeUndefined();
@@ -114,8 +114,10 @@ describe('v75 migration and current workout shape',function(){
 describe('v75 active product surface',function(){
   it('contains only the approved More sections and exact reset prompts',function(){
     const html=source('index.html'),script=source('js/life-hub-v75.js');
-    expect(html).toContain('2027 plan');expect(html).not.toContain('Year Ahead');expect(html).toContain('Monthly Reset');expect(html).toContain('Settings');
-    ['What worked?','What got in the way?','What will I change next month?','What matters most next month?'].forEach(function(prompt){expect(script).toContain(prompt)});
+    expect(html).toContain('2027 plan');expect(html).not.toContain('Year Ahead');expect(html).toContain('Monthly check-in');expect(html).not.toContain('Monthly Reset');expect(html).toContain('Settings');
+    const reset=installV75('2026-11-16',createHarness({today:'2026-11-16'}).state);reset.window.document.body.innerHTML='<div id="v75-reset"></div>';reset.window.renderResetV75();
+    const labels=Array.from(reset.window.document.querySelectorAll('#v75-reset .v75-reset-prompts label')).map(function(label){return label.textContent});
+    expect(labels).toEqual(['One win this month','One thing that\'s stuck','Next month\'s focus','How Martin and I can help each other']);
     expect(script).not.toMatch(/countdown timer/i);
     const init=source('js/init.js');expect(init).toContain("timeZone:timeZone,reminders:reminders");expect(init).not.toContain('dedupeKey:r.id');
   });
@@ -132,7 +134,7 @@ describe('v75 active product surface',function(){
     expect(due.window.logStudyMinutesV75).toBeUndefined();
   });
 
-  it('renders reset trends and readable current and legacy archives',function(){
+  it('renders the check-in with readable current and legacy archives',function(){
     const base=createHarness({today:'2026-11-29'});
     base.state.goals=[];
     base.state.trainingSessions={
@@ -145,8 +147,8 @@ describe('v75 active product surface',function(){
     window.document.body.innerHTML='<div id="v75-reset"></div><div id="v75-dashboard"></div>';
     window.renderResetV75();
     const text=window.document.getElementById('v75-reset').textContent;
-    expect(text).toContain('Training direction:');expect(text).toContain('clear upward direction');
-    expect(text).toContain('Weight moved down 0.5');expect(text).toContain('Kept sessions short');
+    expect(text).not.toContain('Training direction');expect(text).not.toContain('Weight moved');
+    expect(text).toContain('One win this month');expect(text).toContain('How Martin and I can help each other');expect(text).toContain('Kept sessions short');
     expect(text).toContain('Protected weekends');expect(text).toContain('Legacy ratings: overall: 7');
   });
 

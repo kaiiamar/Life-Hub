@@ -416,6 +416,9 @@ loadFromCloud(function(){
   // Initialise current retained data without deleting or seeding retired domains.
   if(!STATE.reviews.quarterly)STATE.reviews.quarterly={};
   if(!STATE.roadmapChecklist)STATE.roadmapChecklist={};
+  // Current states never re-run migrateLifeHubV75, so new reminder ids and
+  // relabels reach existing installs here.
+  var _remSnap=JSON.parse(JSON.stringify(STATE));if(typeof normalizeLifeHubReminders==='function'&&normalizeLifeHubReminders(STATE)&&!saveStateOrRollback(_remSnap,{suppressUndo:true}))console.error('Reminder update could not be saved.');
   finishDataBootstrap();
   try{nav(typeof initialLifeHubRoute==='function'?initialLifeHubRoute():'dashboard')}catch(e){console.error('Render error:',e)}
   try{updateAppBadge()}catch(e){}
@@ -554,7 +557,7 @@ function urlBase64ToUint8Array(base64String){
 }
 function getReminders(){
   if(!Array.isArray(STATE.reminders)&&typeof LIFE_HUB_V75_REMINDER_DEFAULTS!=='undefined')STATE.reminders=JSON.parse(JSON.stringify(LIFE_HUB_V75_REMINDER_DEFAULTS));
-  var allowed={'skincare-am':true,'skincare-pm':true,'monthly-reset':true};
+  var allowed={'today-v2':true,'skincare-am':true,'skincare-pm':true,'week-reset':true,'monthly-reset':true};
   return (STATE.reminders||[]).filter(function(item){return item&&allowed[item.id]})
 }
 var _notifFired={};
@@ -569,7 +572,7 @@ function setupInAppReminders(){
       if(!reminderEligibleOnLocalDate(r,today)||(r.schedule&&r.schedule.time)!==clock)return;
       var key='lifehub-reminder:'+r.id+':'+today;
       try{if(localStorage.getItem(key)==='1')return}catch(e){}
-      if(Notification.permission==='granted')new Notification(r.emoji+' '+r.label,{body:r.message,tag:r.id+':'+today});
+      if(Notification.permission==='granted')new Notification(r.emoji+' '+r.label,{body:r.id==='today-v2'&&typeof todayReminderMessageV92==='function'?todayReminderMessageV92(today):r.message,tag:r.id+':'+today});
       try{localStorage.setItem(key,'1')}catch(e){}
       _notifFired[key]=true;
     })
