@@ -103,7 +103,7 @@ function focusSlateDays(days){
 // Water logging over `days`. `loggedDays` counts the days carrying at least one
 // glass, `glasses` the total logged across them, and `target` is the daily
 // preference — 8 when unset, the same fallback every existing water reader uses
-// (js/planner.js, the waterSettings modal), so the calculator
+// (js/planner.js), so the calculator
 // and the cards never disagree about what the target is. The window is walked
 // rather than the store, so a day repeated in `days` is counted once.
 // Sole definition of the water measure. Requirements 12.4, 12.5.
