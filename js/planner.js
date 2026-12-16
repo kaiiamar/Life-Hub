@@ -30,7 +30,7 @@ function getTodayCommitments(dateKey){
 function getTodayTimedTasks(dateKey){
   var key=dateKey||localDateKey(new Date());
   return (STATE.tasks||[])
-    .filter(function(t){return t&&t.dueDate===key&&t.focusDate!==key})
+    .filter(function(t){return t&&!t.archived&&t.dueDate===key&&t.focusDate!==key})
     .slice()
     .sort(function(a,b){
       return String(a.dueTime||'99:99').localeCompare(String(b.dueTime||'99:99'));
@@ -44,20 +44,20 @@ function getInboxTasks(){
   var wkKey=(typeof weekKey==='function')?weekKey(new Date()):'';
   var today=localDateKey(new Date());
   return (STATE.tasks||[]).filter(function(t){
-    return t&&!t.done&&!t.dueDate&&t.weekPriority!==wkKey&&t.focusDate!==today;
+    return t&&!t.done&&!t.archived&&!t.dueDate&&t.weekPriority!==wkKey&&t.focusDate!==today;
   });
 }
 
 // Tasks selected as today's Daily_Focus_Tasks (R10)
 function getTodayFocus(dateKey){
   var key=dateKey||localDateKey(new Date());
-  return (STATE.tasks||[]).filter(function(t){return t&&t.focusDate===key});
+  return (STATE.tasks||[]).filter(function(t){return t&&!t.archived&&t.focusDate===key});
 }
 
 // This week's flexible Weekly_Tasks (R9.3, R9.5)
 function getWeekTasks(wk){
   var key=wk||weekKey(new Date());
-  return (STATE.tasks||[]).filter(function(t){return t&&t.weekPriority===key});
+  return (STATE.tasks||[]).filter(function(t){return t&&!t.archived&&t.weekPriority===key});
 }
 
 // Stamp a task as today's focus. Rejects the 4th (max 3 per focusDate) (R10.1).
@@ -1272,7 +1272,7 @@ function computeEveningSweepStats(todayKey){
   var glasses=(STATE.water&&STATE.water[todayKey])||0;
   var target=Number((STATE.waterSettings&&STATE.waterSettings.target)||8);
   var waterPct=Math.min(100,Math.round((glasses/Math.max(1,target))*100));
-  var focus=(STATE.tasks||[]).filter(function(x){return x&&x.focusDate===todayKey});
+  var focus=(STATE.tasks||[]).filter(function(x){return x&&!x.archived&&x.focusDate===todayKey});
   var focusTotal=focus.length;
   var focusDone=focus.filter(function(x){return x.done}).length;
   if(habitsTotal===0&&!training&&glasses===0&&focusTotal===0)return null;
@@ -1710,7 +1710,7 @@ function plannerFocusCard(todayKey){
 // Chooser listing this week's weekPriority tasks + other open tasks (R10.4)
 function plannerFocusChooser(todayKey){
   var wkKey=(typeof weekKey==='function')?weekKey(new Date()):'';
-  var open=(STATE.tasks||[]).filter(function(t){return t&&!t.done&&t.focusDate!==todayKey});
+  var open=(STATE.tasks||[]).filter(function(t){return t&&!t.done&&!t.archived&&t.focusDate!==todayKey});
   var priority=open.filter(function(t){return t.weekPriority===wkKey});
   var others=open.filter(function(t){return t.weekPriority!==wkKey});
 

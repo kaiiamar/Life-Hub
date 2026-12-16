@@ -238,7 +238,7 @@ function buildDashboardViewModel(){
   var finance=financeTotals();
   var margin=finance.margin;
 
-  var focus=(STATE.tasks||[]).filter(function(task){return task&&task.focusDate===todayKey});
+  var focus=(STATE.tasks||[]).filter(function(task){return task&&!task.archived&&task.focusDate===todayKey});
   var focusDone=focus.filter(function(task){return task.done}).length;
   var commitments=typeof getTodayCommitments==='function'?getTodayCommitments(todayKey):[];
   var nextCommitment=commitments.filter(function(item){return !item.done}).sort(function(a,b){return String(a.start||'99:99').localeCompare(String(b.start||'99:99'))})[0]||null;
@@ -704,7 +704,7 @@ function renderTasksCard(){
   var wkEnd=new Date();wkEnd.setDate(wkEnd.getDate()+6);
   var wkEndKey=localDateKey(wkEnd);
 
-  var open=STATE.tasks.filter(function(t){return !t.done});
+  var open=STATE.tasks.filter(function(t){return !t.done&&!t.archived});
 
   // Buckets
   var thisWeekPriorities=open.filter(function(t){return t.weekPriority===wkKey});

@@ -218,6 +218,8 @@ var DEFAULT_STATE = {
   savingsDeposits:[],
   savingsWithdrawals:[],
   paydayCheckIns:{},
+  // 1 January 2027 reset flags (one-time archive and welcome-card dismissal).
+  yearReset:{},
   // Preserved for old imports and historical compatibility; no active UI reads it.
   netWorthSnapshots:[],
   // Stable v75 schedules. Skincare reminders create no completion records.

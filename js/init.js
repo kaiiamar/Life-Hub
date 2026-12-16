@@ -419,6 +419,8 @@ loadFromCloud(function(){
   // Current states never re-run migrateLifeHubV75, so new reminder ids and
   // relabels reach existing installs here.
   var _remSnap=JSON.parse(JSON.stringify(STATE));if(typeof normalizeLifeHubReminders==='function'&&normalizeLifeHubReminders(STATE)&&!saveStateOrRollback(_remSnap,{suppressUndo:true}))console.error('Reminder update could not be saved.');
+  // One-time 1 January 2027 reset: archive open 2026 tasks, never delete or mark them.
+  var _resetSnap=JSON.parse(JSON.stringify(STATE));if(typeof runReset2027V1==='function'&&runReset2027V1(STATE,localDateKey(new Date()))&&!saveStateOrRollback(_resetSnap,{suppressUndo:true}))console.error('2027 reset could not be saved.');
   finishDataBootstrap();
   try{nav(typeof initialLifeHubRoute==='function'?initialLifeHubRoute():'dashboard')}catch(e){console.error('Render error:',e)}
   try{updateAppBadge()}catch(e){}
