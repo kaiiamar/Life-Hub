@@ -6572,3 +6572,50 @@ body.night-mode .challenge-amend-row.done,body.night-mode .daily-basics-row.done
 .v93-now-lines{margin:10px 0 0;padding-left:18px;color:var(--text2)}
 .v93-edit-line{padding:10px 0;border-top:1px solid var(--border2)}
 .v93-edit-add{padding:10px 0;border-top:1px solid var(--border2)}
+/* v95 — compact debt rows, Tracker week strip, custom water, weight trend */
+.v95-debt-list{gap:8px}
+.v95-debt-row{border-radius:14px;background:var(--mm-card,var(--cg-paper))}
+.v95-debt-summary{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 12px;min-height:44px;padding:12px 38px 12px 14px;cursor:pointer;list-style:none}
+.v95-debt-summary::-webkit-details-marker{display:none}
+.v95-debt-summary::after{content:'›';position:absolute;right:16px;top:12px;font-size:18px;line-height:1;color:var(--text2);transition:transform .2s}
+.v95-debt-row[open]>.v95-debt-summary::after{transform:rotate(90deg)}
+.v95-debt-name{min-width:0;font-weight:600;overflow-wrap:anywhere}
+.v95-debt-balance{font:700 15px var(--mono);white-space:nowrap}
+.v95-debt-bar{grid-column:1/-1;width:100%;height:4px;border:0;border-radius:99px;background:var(--mm-track,rgba(0,0,0,.1));overflow:hidden;-webkit-appearance:none;appearance:none}
+.v95-debt-bar::-webkit-progress-bar{background:var(--mm-track,rgba(0,0,0,.1));border-radius:99px}
+.v95-debt-bar::-webkit-progress-value{background:var(--mm-accent,var(--moss));border-radius:99px}
+.v95-debt-bar::-moz-progress-bar{background:var(--mm-accent,var(--moss));border-radius:99px}
+.v95-debt-promo{grid-column:1/-1;font-size:12px;color:var(--text2)}
+.v95-debt-row>.v76-money-card{margin:0;border-left:0;box-shadow:none;border-top:1px solid var(--mm-hair,var(--border2));border-radius:0 0 14px 14px}
+.v95-debts-paid>summary{display:flex;align-items:center;min-height:44px;cursor:pointer;font-weight:600;color:var(--text2)}
+.v95-debts-paid .v95-debt-row+.v95-debt-row{margin-top:8px}
+.tracker-strip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;padding:10px 8px}
+.tracker-strip-day{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;min-height:44px;padding:4px 0;border:0;background:transparent;color:var(--text);font:inherit;cursor:pointer}
+.tracker-strip-weekday{font:600 11px var(--mm-body,inherit);color:var(--text2)}
+.tracker-strip-circle{display:grid;place-items:center;width:36px;height:36px;border:1.5px solid var(--mm-hair,var(--border2));border-radius:50%;background:var(--mm-white,#fff);font:600 13px var(--mono)}
+.tracker-strip-day.partial .tracker-strip-circle{border-color:var(--mm-rose-ink,var(--accent));background:var(--mm-rose,var(--accent-dim))}
+.tracker-strip-day.done .tracker-strip-circle{border-color:transparent;background:var(--mm-rose-ink,var(--moss));color:#fff}
+.tracker-strip-day.future .tracker-strip-circle{background:transparent;color:var(--text2)}
+.tracker-strip-day.today .tracker-strip-weekday{color:var(--mm-rose-ink,var(--accent))}
+.tracker-strip-day.selected .tracker-strip-circle{box-shadow:0 0 0 2px var(--mm-page,#fff),0 0 0 4px var(--mm-ink,#333)}
+.tracker-week.v95-single{grid-template-columns:minmax(0,1fr)}
+@media(min-width:1100px){.tracker-week.v95-single{grid-template-columns:minmax(0,1fr)}.tracker-week.v95-single .tracker-day-card.today{grid-column:auto}}
+@media(max-width:390px){.tracker-strip{gap:2px;padding:8px 4px}.tracker-strip-circle{width:32px;height:32px;font-size:12px}}
+.v95-water-custom{width:100%}
+.v95-water-custom>summary{display:inline-flex;align-items:center;justify-content:center;min-height:44px;list-style:none;cursor:pointer}
+.v95-water-custom>summary::-webkit-details-marker{display:none}
+.v95-water-custom-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;margin-top:8px}
+.v95-water-custom-row label{display:flex;flex-direction:column;gap:4px;font-size:12px}
+.v95-water-custom-row input{width:120px;min-height:44px}
+.v95-weight-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px;margin-bottom:8px}
+.v95-weight-latest{font:700 26px var(--mm-display,inherit)}
+.v95-weight-arrow{font:700 22px var(--mono);line-height:1}
+.v95-trend-down{color:#2E7D4F}
+.v95-trend-up{color:#B3261E}
+.v95-trend-same{color:var(--text2)}
+.v95-weight-change{font-size:13px;color:var(--text)}
+.v95-weight-count{font-size:12px;color:var(--text2)}
+.v95-weight-chart{height:170px}
+.v95-weight-value{font:600 11px var(--mono);fill:var(--text)}
+.cg-trend-card .v75-trend-labels{font-size:12px}
+.v95-now-status{font-weight:600}

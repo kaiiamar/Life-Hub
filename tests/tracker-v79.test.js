@@ -6,11 +6,14 @@ import {createHarness,ROOT,source} from './harness.js';
 function install(today){const h=createHarness({today});h.document.body.innerHTML='<div id="v79-tracker"></div>';h.window.eval(source('js/tracker.js'));return h}
 
 describe('v79 weekly Tracker surface',function(){
-  it('opens on the current Monday, renders seven readable day cards, and disables future writes',function(){
+  it('opens on the current Monday with a seven-day strip, today in full, and future writes disabled',function(){
     const {window,document}=install('2026-11-24');window.renderTracker();
     expect(window.trackerSelectedWeek()).toBe('2026-11-23');
-    expect(document.querySelectorAll('.tracker-day-card')).toHaveLength(7);
+    expect(document.querySelectorAll('.tracker-strip-day')).toHaveLength(7);
+    expect(document.querySelectorAll('.tracker-day-card')).toHaveLength(1);
     expect(document.querySelector('.tracker-day-card.today').dataset.date).toBe('2026-11-24');
+    document.querySelector('.tracker-strip-day[data-date="2026-11-26"]').click();
+    expect(document.querySelector('.tracker-day-card.future').dataset.date).toBe('2026-11-26');
     expect(Array.from(document.querySelectorAll('.tracker-day-card.future input')).every(function(input){return input.disabled})).toBe(true);
     expect(document.getElementById('v79-tracker').textContent).not.toMatch(/Catch Up|streak|missed|challenge/i);
   });
@@ -27,6 +30,7 @@ describe('v79 weekly Tracker surface',function(){
 
   it('saves exact past steps, additive water, and weight through date-explicit controls',function(){
     const {window,document}=install('2026-11-24');window.renderTracker();
+    document.querySelector('.tracker-strip-day[data-date="2026-11-23"]').click();
     const steps=document.querySelector('[data-tracker-field="steps"][data-date="2026-11-23"]');steps.value='9123';document.querySelector('[data-tracker-action="steps-save"][data-date="2026-11-23"]').click();
     expect(window.STATE.dailyCheckIns['2026-11-23'].steps).toBe(9123);
     document.querySelector('[data-tracker-action="water-plus"][data-date="2026-11-23"]').click();

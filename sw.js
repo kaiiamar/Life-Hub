@@ -5,14 +5,14 @@
 // supersedes the ?v= query strings on the script/style tags in index.html
 // (those are left in place — harmless). On activate, only stale Life Hub
 // shell/runtime caches are deleted; unrelated origin caches are preserved.
-var VERSION='v94';
+var VERSION='v95';
 var SHELL_PREFIX='lifehub-shell-';
 var RUNTIME_PREFIX='lifehub-runtime-';
 var CACHE=SHELL_PREFIX+VERSION;
 var RUNTIME_CACHE=RUNTIME_PREFIX+VERSION;
 
 // App shell — precached at install time. Paths are relative to the SW scope
-// (/Life-Hub/), so they resolve to the deployed URLs. The ?v= query strings on
+// (/Life-Hub/ on GitHub Pages, / on Vercel), so they resolve on both origins. The ?v= query strings on
 // the live tags are stripped by matching with {ignoreSearch:true} on fetch.
 var SHELL=[
   './',
@@ -142,28 +142,37 @@ self.addEventListener('fetch',function(e){
 });
 
 // Handle push notifications from the backend
+// Icon paths resolve against this worker's scope, so one file works on GitHub
+// Pages (/Life-Hub/) and Vercel (/). An older backend's absolute
+// /Life-Hub/ icon path is read as relative to the scope too.
+function scopedUrl(path){
+  var scope=self.registration.scope,clean=String(path||'icon-192.jpg').replace(/^\/Life-Hub\//,'');
+  try{return new URL(clean,scope).href}catch(err){return new URL('icon-192.jpg',scope).href}
+}
 self.addEventListener('push',function(e){
-  var data={title:'Life Hub',body:'Reminder',icon:'/Life-Hub/icon-192.jpg'};
-  try{data=e.data.json()}catch(err){}
+  var data={title:'Life Hub',body:'Reminder'};
+  try{data=e.data.json()||data}catch(err){}
   e.waitUntil(
-    self.registration.showNotification(data.title,{
+    self.registration.showNotification(data.title||'Life Hub',{
       body:data.body,
-      icon:data.icon||'/Life-Hub/icon-192.jpg',
-      badge:'/Life-Hub/icon-192.jpg',
+      icon:scopedUrl(data.icon),
+      badge:scopedUrl('icon-192.jpg'),
       vibrate:[200,100,200]
     })
   );
 });
 
-// Open app when notification is tapped
+// Open app when notification is tapped: focus a Life Hub window inside this
+// worker's scope, or open the scope itself.
 self.addEventListener('notificationclick',function(e){
   e.notification.close();
+  var scope=self.registration.scope;
   e.waitUntil(
-    clients.matchAll({type:'window'}).then(function(list){
+    clients.matchAll({type:'window',includeUncontrolled:true}).then(function(list){
       for(var i=0;i<list.length;i++){
-        if(list[i].url.indexOf('/')!==-1&&'focus' in list[i])return list[i].focus();
+        if(list[i].url.indexOf(scope)===0&&'focus' in list[i])return list[i].focus();
       }
-      if(clients.openWindow)return clients.openWindow('/Life-Hub/');
+      if(clients.openWindow)return clients.openWindow(scope);
     })
   );
 });

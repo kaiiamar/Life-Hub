@@ -520,20 +520,28 @@ function requestNotifPermission(){
 }
 function subscribeToPush(){
   if(!NOTIF_API||!navigator.serviceWorker)return;
-  navigator.serviceWorker.ready.then(function(reg){
-    fetch(NOTIF_API+'/api/vapid-key').then(function(r){return r.json()}).then(function(data){
-      if(!data.publicKey)return;
+  return navigator.serviceWorker.ready.then(function(reg){
+    return fetch(NOTIF_API+'/api/vapid-key').then(function(r){if(!r.ok)throw new Error('VAPID key HTTP '+r.status);return r.json()}).then(function(data){
+      if(!data||!data.publicKey)throw new Error('VAPID key missing');
       var key=urlBase64ToUint8Array(data.publicKey);
       return reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key})
     }).then(function(sub){
-      if(!sub)return;
-      _pushSubscribed=true;
+      if(!sub)throw new Error('No push subscription');
       return lifeHubApiFetch(NOTIF_API+'/api/subscribe',{
         method:'POST',
         headers:{'Content-Type':'application/json'},
         body:JSON.stringify({subscription:sub.toJSON()})
       })
-    }).catch(function(e){console.log('Push subscribe failed:',e)})
+    }).then(function(res){
+      if(!res||!res.ok)throw new Error('Subscribe HTTP '+(res&&res.status));
+      return res.json()
+    }).then(function(body){
+      // v95: push counts as subscribed only once the backend has stored it.
+      if(!body||body.ok!==true)throw new Error('Subscribe not confirmed');
+      _pushSubscribed=true;
+      if(typeof refreshReminderSyncStatusV95==='function')refreshReminderSyncStatusV95();
+      return true
+    }).catch(function(e){_pushSubscribed=false;console.log('Push subscribe failed:',e&&e.message||e);if(typeof refreshReminderSyncStatusV95==='function')refreshReminderSyncStatusV95();return false})
   })
 }
 function reminderEligibleOnLocalDate(reminder,key){
@@ -548,9 +556,12 @@ function syncRemindersToBackend(){
   if(!NOTIF_API)return Promise.resolve(false);
   var today=localDateKey(new Date()),timeZone='';
   try{timeZone=Intl.DateTimeFormat().resolvedOptions().timeZone||''}catch(e){}
-  if(!timeZone){console.error('Reminder sync failed: local timezone is unavailable');setSyncStatus('error');return Promise.resolve(false)}
+  // v95: reminder sync has its own status in Settings; it never sets the data
+  // "Sync needs attention" header, which is only for Life Hub data.
+  function recordReminderSync(ok,scheduled){if(typeof recordReminderSyncV95==='function')recordReminderSyncV95(ok,scheduled)}
+  if(!timeZone){console.error('Reminder sync failed: local timezone is unavailable');recordReminderSync(false);return Promise.resolve(false)}
   var reminders=getReminders().filter(function(r){return (!r.startDate||today>=r.startDate)&&(!r.endDate||today<=r.endDate)});
-  return lifeHubApiFetch(NOTIF_API+'/api/reminders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({timeZone:timeZone,reminders:reminders})}).then(function(r){if(!r.ok)throw new Error('Reminder sync failed');return r.json()}).then(function(){return true}).catch(function(e){console.error('Reminder sync failed:',e);setSyncStatus('error');return false})
+  return lifeHubApiFetch(NOTIF_API+'/api/reminders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({timeZone:timeZone,reminders:reminders})}).then(function(r){if(!r.ok)throw new Error('Reminder sync failed');return r.json()}).then(function(body){if(!body||body.ok!==true)throw new Error('Reminder sync not confirmed');recordReminderSync(true,body.scheduled);return true}).catch(function(e){console.error('Reminder sync failed:',e&&e.message||e);recordReminderSync(false);return false})
 }
 function urlBase64ToUint8Array(base64String){
   var padding='='.repeat((4-base64String.length%4)%4);

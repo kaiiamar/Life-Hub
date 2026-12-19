@@ -50,10 +50,11 @@ describe('R3 date-level planned workout completion',function(){
     expect(window.plannedWorkoutCompletion('2026-11-23')).toMatchObject({complete:true,manual:false,legacy:true});
   });
 
-  it('keeps Dashboard and Movement on the fixed R3 surface when today is moved from',function(){
+  it('keeps Movement on the fixed R3 surface and settles Now when today is moved from',function(){
     const {window,document}=installUi('2026-11-26');document.body.innerHTML='<div id="v75-dashboard"></div><div id="v75-movement"></div>';
     expect(window.setMovementAlternative('2026-11-26','Walk',45,'','move','2026-11-27')).toBe(true);
-    expect(window.lifeHubNowChoice('2026-11-26').kind).toBe('fixed-workout');
+    // v95: an alternative settles today's plan, so Now moves on to its later rules.
+    expect(window.lifeHubNowChoice('2026-11-26').kind).toBe('done');
     window.renderDashboardV75();window.renderMovementV75();
     expect(document.getElementById('v75-dashboard').textContent).toContain('Walk replaced Upper B');
     expect(document.getElementById('v75-dashboard').textContent).toContain('moved to 2026-11-27');
