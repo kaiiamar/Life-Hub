@@ -220,6 +220,8 @@ var DEFAULT_STATE = {
   paydayCheckIns:{},
   // 1 January 2027 reset flags (one-time archive and welcome-card dismissal).
   yearReset:{},
+  // v93 payday plan: optional synced array of paydays and their planned debt and savings lines.
+  paydayPlan:[],
   // Preserved for old imports and historical compatibility; no active UI reads it.
   netWorthSnapshots:[],
   // Stable v75 schedules. Skincare reminders create no completion records.
