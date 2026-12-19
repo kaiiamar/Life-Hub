@@ -110,6 +110,18 @@ describe('v94 repair of a cloud left broken by v93',function(){
     expect(store.domains.yearReset.data).toEqual({welcome2027DismissedV1:true,__paydayPlan2027V1:true});
     expect(lines(window.STATE)).toHaveLength(30);
   });
+  it('keeps local saves strict: deleting a seed goal the plan still uses is rejected and the goal is unchanged',async function(){
+    const store=cloudBeforeSeed(),window=await openApp(device(store));
+    const bodrum=window.STATE.savingsGoals.find(function(g){return g.id==='saving_seed2027_bodrum'});bodrum.name='Bodrum trip';bodrum.current=777;bodrum.currentPence=77700;
+    expect(window.saveState()).toBe(true);await window._flushPendingWrites();
+    const before=clone(window.STATE.savingsGoals),writes=store.writes.length;
+    window.STATE.savingsGoals=window.STATE.savingsGoals.filter(function(g){return g.id!=='saving_seed2027_bodrum'});
+    expect(window.saveState()).toBe(false);
+    expect(window.STATE.savingsGoals).toEqual(before);
+    expect(window.STATE.savingsGoals.find(function(g){return g.id==='saving_seed2027_bodrum'})).toMatchObject({name:'Bodrum trip',currentPence:77700});
+    expect(window._pendingDomains.savingsGoals).toBeUndefined();await window._flushPendingWrites();expect(store.writes.length).toBe(writes);
+    expect(store.domains.savingsGoals.data.find(function(g){return g.id==='saving_seed2027_bodrum'})).toMatchObject({name:'Bodrum trip',currentPence:77700});
+  });
   it('still rejects a payday line that points at a goal that is not a seed goal',async function(){
     const {store}=v93AffectedCloud();store.domains.savingsGoals.data.push(...clone(v93AffectedCloud().seeded.savingsGoals.slice(1)));
     store.domains.paydayPlan.data[1].items[2].refId='g-unknown';
