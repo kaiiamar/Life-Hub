@@ -315,21 +315,53 @@
     {payday:'2027-05-28',lines:[['debt','Barclaycard',88000]].concat(PAYDAY_SEED_POTS)},
     {payday:'2027-06-28',lines:[['debt','Barclaycard',67100],['saving','Life & gifts',7500]]}
   ];
+  var PAYDAY_SEED_DEBT_RULES=[['Barclaycard',function(n){return n.indexOf('barclaycard')!==-1}],['Amex',function(n){return n.indexOf('amex')!==-1||n.indexOf('american express')!==-1}],['Monzo Flex',function(n){return n.indexOf('monzo')!==-1}],['PayPal',function(n){return n.indexOf('paypal')!==-1}],['Very credit card',function(n){return n.indexOf('very')!==-1&&n.indexOf('credit')!==-1}],['Very',function(n){return n.indexOf('very')!==-1}]];
+  var PAYDAY_SEED_COLORS=['#7D183F','#B08A45','#276149','#521C3A'];
+  function seedLower(row){return String(row&&row.name||'').toLowerCase()}
+  function seedDebtRefs(debts){var used=Object.create(null),refs=Object.create(null);PAYDAY_SEED_DEBT_RULES.forEach(function(rule){var debt=debts.find(function(row){return row&&validFinanceId(row.id)&&!used[row.id]&&rule[1](seedLower(row))});if(debt){used[debt.id]=true;refs[rule[0]]=debt}});return refs}
+  function seedNamedGoal(goals,label){return goals.find(function(row){return row&&validFinanceId(row.id)&&seedLower(row).indexOf(label.toLowerCase())!==-1})}
+  function seedHouseGoal(goals){return seedNamedGoal(goals,'deposit')}
+  function seedGoalRecord(seed,goals){return {id:seed.id,name:seed.label,target:seed.target/100,targetPence:seed.target,current:seed.current/100,currentPence:seed.current,monthlyContribution:seed.monthly/100,monthlyContributionPence:seed.monthly,priority:'Medium',icon:'🎯',deadline:seed.deadline,note:'',color:PAYDAY_SEED_COLORS[goals.length%PAYDAY_SEED_COLORS.length]}}
+  // Sets a 0% end date and note only where the debt has none.
+  function applySeedPromos(refs){PAYDAY_SEED_PROMOS.forEach(function(promo){var debt=refs[promo[0]];if(!debt||debt.promoEndsOn!==undefined&&debt.promoEndsOn!=='')return;debt.promoEndsOn=promo[1];if(promo[2]&&(debt.promoNote===undefined||debt.promoNote===''))debt.promoNote=promo[2]})}
   function runPaydayPlanSeed2027V1(state){
     if(!state||typeof state!=='object')return false;
     if(state.yearReset&&typeof state.yearReset==='object'&&!Array.isArray(state.yearReset)&&state.yearReset.__paydayPlan2027V1===true)return false;
     if(Array.isArray(state.paydayPlan)&&state.paydayPlan.length>0)return false;
-    var debts=Array.isArray(state.debts)?state.debts:[],used=Object.create(null),refs=Object.create(null);
-    function lower(row){return String(row&&row.name||'').toLowerCase()}
-    [['Barclaycard',function(n){return n.indexOf('barclaycard')!==-1}],['Amex',function(n){return n.indexOf('amex')!==-1||n.indexOf('american express')!==-1}],['Monzo Flex',function(n){return n.indexOf('monzo')!==-1}],['PayPal',function(n){return n.indexOf('paypal')!==-1}],['Very credit card',function(n){return n.indexOf('very')!==-1&&n.indexOf('credit')!==-1}],['Very',function(n){return n.indexOf('very')!==-1}]].forEach(function(rule){var debt=debts.find(function(row){return row&&validFinanceId(row.id)&&!used[row.id]&&rule[1](lower(row))});if(debt){used[debt.id]=true;refs[rule[0]]=debt}});
-    if(!Array.isArray(state.savingsGoals))state.savingsGoals=[];var goals=state.savingsGoals,colors=['#7D183F','#B08A45','#276149','#521C3A'];
-    PAYDAY_SEED_GOALS.forEach(function(seed){var existing=goals.find(function(row){return row&&validFinanceId(row.id)&&lower(row).indexOf(seed.label.toLowerCase())!==-1});if(!existing){existing={id:seed.id,name:seed.label,target:seed.target/100,targetPence:seed.target,current:seed.current/100,currentPence:seed.current,monthlyContribution:seed.monthly/100,monthlyContributionPence:seed.monthly,priority:'Medium',icon:'🎯',deadline:seed.deadline,note:'',color:colors[goals.length%colors.length]};goals.push(existing)}refs[seed.label]=existing});
-    var house=goals.find(function(row){return row&&validFinanceId(row.id)&&lower(row).indexOf('deposit')!==-1});if(house){house.isLifetimeIsa=true;refs['House Deposit']=house}
-    PAYDAY_SEED_PROMOS.forEach(function(promo){var debt=refs[promo[0]];if(!debt||debt.promoEndsOn!==undefined&&debt.promoEndsOn!=='')return;debt.promoEndsOn=promo[1];if(promo[2]&&(debt.promoNote===undefined||debt.promoNote===''))debt.promoNote=promo[2]});
+    var refs=seedDebtRefs(Array.isArray(state.debts)?state.debts:[]);
+    if(!Array.isArray(state.savingsGoals))state.savingsGoals=[];var goals=state.savingsGoals;
+    PAYDAY_SEED_GOALS.forEach(function(seed){var existing=seedNamedGoal(goals,seed.label);if(!existing){existing=seedGoalRecord(seed,goals);goals.push(existing)}refs[seed.label]=existing});
+    var house=seedHouseGoal(goals);if(house){house.isLifetimeIsa=true;refs['House Deposit']=house}
+    applySeedPromos(refs);
     state.paydayPlan=PAYDAY_SEED_2027.map(function(seed){var record={id:'payday_seed2027_'+seed.payday,payday:seed.payday,items:[]};if(seed.availablePence!==undefined)record.availablePence=seed.availablePence;if(seed.note)record.note=seed.note;seed.lines.forEach(function(row,index){var target=refs[row[1]];if(!target)return;var line={id:'line_seed2027_'+seed.payday+'_'+(index+1),kind:row[0],refId:target.id,amountPence:row[2],recordId:null};if(row[3])line.note=row[3];record.items.push(line)});return record});
     if(!state.yearReset||typeof state.yearReset!=='object'||Array.isArray(state.yearReset))state.yearReset={};
     state.yearReset.__paydayPlan2027V1=true;
     var unmatched=PAYDAY_SEED_LABELS.filter(function(label){return !refs[label]});if(unmatched.length)state.yearReset.paydayPlanUnmatchedV1=unmatched;
+    return true;
+  }
+  // v94 repair. Before v94 the seed's savingsGoals, debts and yearReset edits could stay on the seeding device while
+  // paydayPlan reached the cloud, so payday lines pointed at seed goals no device could load. Runs only while a line,
+  // deposit or withdrawal points at a missing seed goal id. Never removes anything: it restores the goal (this device's
+  // copy first, else the seed definition), or repoints the lines to a goal of the same name that already exists, then
+  // re-applies the seed's other edits where still empty.
+  function repairPaydayPlanSeedGoalsV94(state,localState){
+    if(!state||typeof state!=='object'||!Array.isArray(state.paydayPlan)||!Array.isArray(state.savingsGoals))return false;
+    var goals=state.savingsGoals,localGoals=localState&&Array.isArray(localState.savingsGoals)?localState.savingsGoals:[];
+    function lines(){var out=[];state.paydayPlan.forEach(function(p){if(p&&Array.isArray(p.items))p.items.forEach(function(line){if(line&&line.kind==='saving')out.push(line)})});return out}
+    function inLedger(id){return ['savingsDeposits','savingsWithdrawals'].some(function(name){return Array.isArray(state[name])&&state[name].some(function(row){return row&&row.goalId===id})})}
+    var missing=PAYDAY_SEED_GOALS.filter(function(seed){return !goals.some(function(row){return row&&row.id===seed.id})&&(lines().some(function(line){return line.refId===seed.id})||inLedger(seed.id))});
+    if(!missing.length)return false;
+    missing.forEach(function(seed){
+      var local=localGoals.find(function(row){return row&&typeof row==='object'&&row.id===seed.id});
+      if(local){goals.push(clone(local));return}
+      var named=!inLedger(seed.id)&&seedNamedGoal(goals,seed.label);
+      if(named){lines().forEach(function(line){if(line.refId===seed.id)line.refId=named.id});return}
+      goals.push(seedGoalRecord(seed,goals));
+    });
+    applySeedPromos(seedDebtRefs(Array.isArray(state.debts)?state.debts:[]));
+    var house=seedHouseGoal(goals);if(house&&house.isLifetimeIsa===undefined)house.isLifetimeIsa=true;
+    if(state.yearReset===undefined)state.yearReset={};
+    if(state.yearReset&&typeof state.yearReset==='object'&&!Array.isArray(state.yearReset))state.yearReset.__paydayPlan2027V1=true;
     return true;
   }
   function saveDebtPlanV75(id,value){var debt=(STATE.debts||[]).find(function(item){return item.id===id}),pence=parsePlanPence(value);if(!debt||pence===null)return false;var snapshot=clone(STATE);debt.monthlyTargetPence=pence;debt.monthlyTarget=pence/100;if(!commit(snapshot,['debts'],'debt-plan')){renderFinanceV75();error('v75-finance-error','Planned debt payment could not be saved. Your previous value is unchanged.');return false}renderFinanceV75();return true}
@@ -453,6 +485,6 @@
   global.rollingInsightModel=insightModel;global.strengthTrendV75=strengthTrend;global.renderInsightsV75=renderInsightsV75;global.renderInsights=renderInsightsV75;
   global.LIFE_HUB_PLAN_BOARD_URL=PLAN_BOARD_URL;global.LIFE_HUB_PLAN_DOC_URL=PLAN_DOC_URL;global.renderPlanV75=renderPlanV75;global.sideIncome2027V89=sideIncome2027;global.runReset2027V1=runReset2027V1;global.archivedTasks2026Card=archivedTasks2026Card;global.welcome2027Card=welcome2027Card;global.dismissWelcome2027V92=dismissWelcome2027V92;
   global.saveMonthlyReset=saveMonthlyReset;global.renderResetV75=renderResetV75;global.monthlyCheckinModelV92=monthlyCheckinModel;global.selectMonthlyCheckinV92=selectMonthlyCheckinV92;global.updateReminderV75=updateReminderV75;global.requestV75Notifications=requestV75Notifications;global.renderSettingsV75=renderSettingsV75;
-  global.paydayProjectionV93=paydayProjectionV93;global.lisaTaxYearV93=lisaTaxYear;global.lisaPaidInPenceV93=lisaPaidInPence;global.planPaydayForV93=planPaydayFor;global.tickPaydayLineV93=tickPaydayLineV93;global.untickPaydayLineV93=untickPaydayLineV93;global.openPaydayLineV93=openPaydayLineV93;global.openPaydayEditV93=openPaydayEditV93;global.addPaydayV93=addPaydayV93;global.savePaydayEditV93=savePaydayEditV93;global.runPaydayPlanSeed2027V1=runPaydayPlanSeed2027V1;global.dismissPaydayNoticeV93=dismissPaydayNoticeV93;
+  global.paydayProjectionV93=paydayProjectionV93;global.lisaTaxYearV93=lisaTaxYear;global.lisaPaidInPenceV93=lisaPaidInPence;global.planPaydayForV93=planPaydayFor;global.tickPaydayLineV93=tickPaydayLineV93;global.untickPaydayLineV93=untickPaydayLineV93;global.openPaydayLineV93=openPaydayLineV93;global.openPaydayEditV93=openPaydayEditV93;global.addPaydayV93=addPaydayV93;global.savePaydayEditV93=savePaydayEditV93;global.runPaydayPlanSeed2027V1=runPaydayPlanSeed2027V1;global.repairPaydayPlanSeedGoalsV94=repairPaydayPlanSeedGoalsV94;global.dismissPaydayNoticeV93=dismissPaydayNoticeV93;
   global.switchMoreTab=switchMoreTab;global.openMoreTab=openMoreTab;global.initialLifeHubRoute=initialLifeHubRoute;
 })(typeof window!=='undefined'?window:globalThis);

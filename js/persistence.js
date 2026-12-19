@@ -2,7 +2,7 @@
 // REVISIONED DOMAIN PERSISTENCE
 // ============================================================
 var LIFEHUB_SCHEMA_VERSION=8;
-var LIFEHUB_RELEASE='v93';
+var LIFEHUB_RELEASE='v94';
 var LIFEHUB_FINANCE_ADAPTER_V1=Object.freeze({firstSchema:2,lastSchema:8,maxPence:99999999,codes:Object.freeze({debts:'finance-debts-pence-v1',debtPayments:'finance-debt-payments-unversioned-v1',savingsGoals:'finance-savings-goals-pence-v1',savingsDeposits:'finance-savings-deposits-unversioned-v1'})});
 var LIFEHUB_SAVINGS_GOAL_ADAPTER_V1=Object.freeze({firstSchema:2,lastSchema:8,maxPence:99999999,baseFields:Object.freeze(['color','current','deadline','icon','id','name','note','priority','target']),monthlyFields:Object.freeze(['color','current','deadline','icon','id','monthlyContribution','name','note','priority','target'])});
 var LIFEHUB_RETIRED_BOOLEAN_MARKERS_V1=Object.freeze({__trainingMigrated:true,__hmBlockSeeded:true,__hmBlockV2:true,__hmBlock5wkV3:true});
@@ -1075,7 +1075,9 @@ function saveState(options){
   try{prepared=_prepareOrError(STATE,{importMode:false,savingsGoalsMigrationSource:'local'})}catch(error){_restoreLastKnownGoodState(recovery,false);var issue=_classifyCloudError(error,'save');console.error(['State save rejected',issue.domain||'root',issue.field||'state',issue.reason||''].join(' | '));_storageIssue={category:'validation',code:'local-validation',operation:'write',area:'Local storage',reason:'validation-rejected',occurredAt:new Date().toISOString()};_storageMessage='A data check stopped this save. Existing data was left unchanged.';setSyncStatus('storage');_showTrustNotice(_storageMessage,'Retry local save',retryLocalSave,'Export saved data',function(){downloadLifeHubBackup('life-hub-recovery')});return false}
   var transaction=recovery.memory;var previous=_clone(_localSnapshots||{}),candidate=prepared.state;
   var changed=_changedDomains(previous,candidate,!!options.forceAll);STATE=candidate;
-  if(!_syncReady)changed.forEach(function(domain){_bootstrapDirtyDomains[domain]=true});
+  // v94: before sync is ready, a change to a domain that already exists in the cloud is queued now, with its true cloud
+  // base. Marking it only dirty let the journal rebuild _cloudData from local state, so the change was never uploaded.
+  if(!_syncReady)changed.forEach(function(domain){var has=Object.prototype.hasOwnProperty.call(STATE,domain);if(_domainExists[domain]===true&&!_syncConflicts[domain])_queueDomain(domain,STATE[domain],!has,!!options.forceAll);else _bootstrapDirtyDomains[domain]=true});
   else changed.forEach(function(domain){var has=Object.prototype.hasOwnProperty.call(STATE,domain);_queueDomain(domain,STATE[domain],!has,!!options.forceAll)});
   _localSnapshots=_clone(STATE);
   try{_commitSyncRecordsOrRestore(transaction)}catch(error){if(error&&error.adoptedConcurrentWinner===true)_lastSaveAdoptedConcurrentWinner=true;return false}
@@ -1298,6 +1300,8 @@ function prepareLifeHubCandidate(raw,options){
   var candidate;try{candidate=_clone(raw)}catch(e){return _candidateFailure('parse-validation',['state: could not be cloned safely'],'parse')}
   var original=_clone(candidate),financeAdaptation=_adaptHistoricalFinanceV1(candidate,options.domainSchemas,options.domainSchemas!==undefined);var isCurrent=candidate.__lifeHubV76===true;
   if(isCurrent){
+    // v94: restore savings goals the v93 payday seed created but never uploaded, before strict validation.
+    if(typeof repairPaydayPlanSeedGoalsV94==='function')repairPaydayPlanSeedGoalsV94(candidate,options.localState);
     var strictSource=validateLifeHubState(candidate,{importMode:!!options.importMode,migrationInput:false,requireCore:true,strictCurrent:true});
     if(!strictSource.ok)return _candidateFailure('current-validation',strictSource,'current-validation');
     normalizeLifeHubHabits(candidate);
@@ -1507,7 +1511,7 @@ function loadFromCloud(onDone){
       }else{
         var legacy=rootState.state;cloudBase=_clone(legacy||{});effective=_clone(legacy||localCandidate);query.forEach(function(doc){var item=_validatedSplitDomainDocumentV1(doc,rootState.diagnostic),domain=item.domain,record=item.record;exists[domain]=true;revisions[domain]=record.revision;domainSchemas[domain]=record.schemaVersion;_applyDomain(cloudBase,domain,record);_applyDomain(effective,domain,record)});_overlayLocalSyncState(effective);
       }
-      var prepared=_prepareOrError(effective,{importMode:false,domainSchemas:domainSchemas});Object.keys(prepared.repairs).forEach(function(domain){if(_syncConflicts[domain]){var conflictError=new Error('A prepared repair crossed an unresolved conflict');conflictError.code='data-validation';throw conflictError}});
+      var prepared=_prepareOrError(effective,{importMode:false,domainSchemas:domainSchemas,localState:localCandidate});Object.keys(prepared.repairs).forEach(function(domain){if(_syncConflicts[domain]){var conflictError=new Error('A prepared repair crossed an unresolved conflict');conflictError.code='data-validation';throw conflictError}});
       STATE=prepared.state;_cloudData=_clone(cloudBase);_domainRevisions=revisions;_domainExists=exists;_domainSnapshotLoaded=true;_bootstrapCloudReadFailed=false;_lastCloudUpdatedAt=lastUpdated;
       Object.keys(prepared.repairs).forEach(function(domain){var has=Object.prototype.hasOwnProperty.call(STATE,domain);_queueDomain(domain,STATE[domain],!has,false)});
       _localSnapshots=_clone(STATE);if(rootState.kind==='unsupported')splitRecovery={snapshot:_captureSyncTransactionState(),rootReadFailedPrecondition:!!rootResult.issue,operation:'bootstrap',diagnostic:authority.diagnostic};_commitSyncRecordsOrRestore(transaction);_pendingSplitRecovery=null;_rootMetadataDisposition=rootState.kind==='unsupported'?'legacy-root-ignored-after-split-validation':rootState.disposition;if(rootResult.issue)_setCloudIssue(rootResult.issue,'bootstrap',Object.assign({rootMetadata:true,area:'Root metadata'},rootState.kind==='unsupported'?authority.diagnostic:rootState.diagnostic));else _clearRootMetadataIssue();_updateSyncPresentation();done();
@@ -1592,7 +1596,7 @@ function _refreshFromCloud(recoveryOperation){
     });
     _domainSnapshotLoaded=true;
     if(changed){
-      var prepared=_prepareOrError(candidate,{importMode:false,domainSchemas:domainSchemas});STATE=prepared.state;Object.keys(prepared.repairs).forEach(function(domain){if(_syncConflicts[domain]){var conflictError=new Error('A prepared repair crossed an unresolved conflict');conflictError.code='data-validation';throw conflictError}var has=Object.prototype.hasOwnProperty.call(STATE,domain);_queueDomain(domain,STATE[domain],!has,false);if(changedDomains.indexOf(domain)===-1)changedDomains.push(domain)});
+      var prepared=_prepareOrError(candidate,{importMode:false,domainSchemas:domainSchemas,localState:STATE});STATE=prepared.state;Object.keys(prepared.repairs).forEach(function(domain){if(_syncConflicts[domain]){var conflictError=new Error('A prepared repair crossed an unresolved conflict');conflictError.code='data-validation';throw conflictError}var has=Object.prototype.hasOwnProperty.call(STATE,domain);_queueDomain(domain,STATE[domain],!has,false);if(changedDomains.indexOf(domain)===-1)changedDomains.push(domain)});
       _domainKeys(STATE).forEach(function(domain){if(!_domainExists[domain]&&!_pendingDomains[domain]&&!_syncConflicts[domain])_queueDomain(domain,STATE[domain],false,false)});_localSnapshots=_clone(STATE);
     }
     if(splitAuthority)splitRecovery={snapshot:_captureSyncTransactionState(),rootReadFailedPrecondition:!!rootResult.issue,operation:operation,diagnostic:splitAuthority.diagnostic};_commitSyncRecordsOrRestore(refreshRollback);_pendingSplitRecovery=null;_rootMetadataDisposition=rootState.kind==='unsupported'?'legacy-root-ignored-after-split-validation':rootState.disposition;
