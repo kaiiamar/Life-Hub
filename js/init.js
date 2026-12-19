@@ -428,7 +428,7 @@ loadFromCloud(function(){
   try{updateAppBadge()}catch(e){}
   setupReminders();
 });
-startClock();
+if(typeof startClock==='function')startClock();
 
 // Close-the-day pop-up. On the first open of the evening (from CLOSE_DAY_HOUR),
 // surface the sweep as a modal once — unless today's sweep is already complete
