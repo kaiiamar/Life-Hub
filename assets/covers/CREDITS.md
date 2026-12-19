@@ -4,15 +4,15 @@ All photos are from Unsplash and are used under the **Unsplash License**
 permission or attribution. Only free Unsplash photos are used (none are Unsplash+). Credits are
 kept as a courtesy and an audit trail. Each photo was downloaded and checked by eye to confirm it
 shows its page or savings-goal topic.
-Some photos show people; the Unsplash License does not include a model release, so do not use
-them in advertising.
+The page covers show no people. The study savings-goal thumbnail shows a person; the Unsplash
+License does not include a model release, so do not use that photo in advertising.
 Processing: warm, slightly desaturated grade (saturation 0.80, contrast 0.94), centre-cropped to 3:2,
 saved as WebP. The Finance cover also has brightness 0.93 so its kicker text keeps at least 5.10:1 contrast. Gallery thumbnails (`*-640.webp`) are 640 px wide.
 | File | Size | Used in | Shows | Source page | Photographer |
 |---|---|---|---|---|---|
-| `today-coffee-journal.webp` | 1600×1067 | Today (Dashboard) cover (precached) | A Black woman with a mug of coffee and a notebook | https://unsplash.com/photos/wkgv7I2VTzM | Alexandra Fuller (@alexandrajf) |
+| `today-daily-planner.webp` | 1600×1067 | Today (Dashboard) cover (precached) | A beige spiral daily planner on a marble table with a leather pencil case, a mug and a pen (no people) | https://unsplash.com/photos/Tsg-caumrQ8 | Swello (@getswello) |
 | `tracker-year-in-pixels.webp` | 960×640 | Tracker cover | A bullet-journal "year in pixels" habit tracker with pens | https://unsplash.com/photos/tx-1GY0nERY | Ngo Ngoc Khai Huyen (@khyeonie18) |
-| `move-stretch.webp` | 960×640 | Movement cover | A Black woman in sportswear doing an arm stretch | https://unsplash.com/photos/hF-sCNuiarc | SUNDAY II SUNDAY (@sunday2sunday) |
+| `move-yoga-blocks.webp` | 960×640 | Movement cover | Two cork yoga blocks on a sage yoga mat on a light wooden floor (no people) | https://unsplash.com/photos/b8Q5fHBsyik | Samantha Sheppard (@samsheppardphoto) |
 | `finance-pound-notes.webp` | 960×640 | Finance cover | A fanned wad of £20 Bank of England notes | https://unsplash.com/photos/8WRRJ4xJeyg | Colin Watts (@colinwatts) |
 | `more-goals-laptop.webp` | 960×640 | More (plan and settings) cover | A laptop showing "Goals" on a desk with a plant and notebook | https://unsplash.com/photos/UsBA2nA7iZU | Clay Banks (@claybanks) |
 | `goal-house-keys-640.webp` | 640×427 | Savings goal: house / deposit | A model house with house keys | https://unsplash.com/photos/rgJ1J8SDEAY | Tierra Mallorca (@tierramallorca) |
