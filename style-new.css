@@ -6293,8 +6293,8 @@ label{color:var(--cg-plum)}
   --mm-hair:#DCD2CD;--mm-track:rgba(44,36,38,.11);--mm-nav:#342A2B;--mm-nav-label:#DDD2CF;
   --mm-rose:#EBDADB;--mm-rose-ink:#874956;--mm-rose-soft:#D3A9B2;
   --mm-shadow:0 1px 2px rgba(52,42,43,.04),0 8px 22px rgba(52,42,43,.07);
-  --mm-display:Didot,"Bodoni 72","Bodoni Moda",Georgia,serif;
-  --mm-body:"Avenir Next",Avenir,"Segoe UI",system-ui,-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;
+  --mm-display:"Cormorant Garamond",Didot,"Bodoni 72","Bodoni Moda",Georgia,serif;
+  --mm-body:"DM Sans","Avenir Next",Avenir,"Segoe UI",system-ui,-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;
   --cg-paper:var(--mm-page);--cg-paper-soft:var(--mm-card);--cg-canvas:var(--mm-page);--cg-ink:var(--mm-ink);
   --cg-plum:var(--mm-accent);--cg-burgundy:var(--mm-accent);--cg-cherry:var(--mm-accent);--cg-hot-pink:var(--mm-rose);
   --cg-gold:var(--mm-hair);--cg-muted:var(--mm-ink2);--cg-line:var(--mm-hair);--cg-focus:var(--mm-accent);
@@ -6302,12 +6302,20 @@ label{color:var(--cg-plum)}
   --sans:var(--mm-body);--serif:var(--mm-body);--mono:var(--mm-body);
   accent-color:var(--mm-accent);
 }
+/* v96 fonts: self-hosted, unmodified Google Fonts WOFF2 files (Latin subset, variable weight),
+   SIL OFL 1.1, see assets/fonts/. Cormorant Garamond is for titles and headings only, never
+   at 300/400 below about 20px or for numbers. DM Sans is for everything else. */
+@font-face{font-family:"Cormorant Garamond";font-style:normal;font-weight:500 600;font-display:swap;src:url(assets/fonts/CormorantGaramond-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Cormorant Garamond";font-style:italic;font-weight:400 600;font-display:swap;src:url(assets/fonts/CormorantGaramond-Italic-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"DM Sans";font-style:normal;font-weight:400 700;font-display:swap;src:url(assets/fonts/DMSans-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 html,body{background:var(--mm-page)!important;color:var(--mm-ink);font-family:var(--mm-body);font-variant-numeric:tabular-nums lining-nums}
 body::before,body::after{content:none!important;background:none!important}
 .app-v75 .main{padding:100px 28px 120px}
 .v75-page{gap:18px}
-/* Titles: Didot italic only for page titles; everything else uses the body face. */
-.card h2,.card h3,.v76-money-card h3,.modal h2,.v76-sheet-head h2,.tracker-manager-head>div{font-family:var(--mm-body)!important;font-style:normal!important;font-weight:600!important;letter-spacing:-.01em;color:var(--mm-ink)}
+/* Titles: Cormorant Garamond Medium Italic for cover titles, SemiBold upright for card and
+   section headings and sheet titles (x-height matched with font-size-adjust); everything else
+   uses the body face. */
+.card h2,.card h3,.v76-money-card h3,.modal h2,.v76-sheet-head h2,.tracker-manager-head>div{font-family:var(--mm-display)!important;font-style:normal!important;font-weight:600!important;letter-spacing:0;font-size-adjust:.47;color:var(--mm-ink)}
 .card p,.v75-page-header p{color:var(--mm-ink2)}
 /* Inset cover with the kicker and title inside the photo */
 .cg-page-intro.v90-cover{position:relative;isolation:isolate;display:block!important;height:180px;min-height:0!important;margin:0!important;padding:0!important;border:0!important;border-radius:24px!important;background:var(--mm-deep)!important;box-shadow:var(--mm-shadow)!important;overflow:hidden!important}
@@ -6317,9 +6325,9 @@ body::before,body::after{content:none!important;background:none!important}
 .v90-cover--dashboard .v90-cover-img{object-position:50% 60%}
 .v90-cover--movement .v90-cover-img{object-position:50% 45%}
 .v90-cover--more .v90-cover-img{object-position:50% 55%}
-.cg-page-intro.v90-cover .v90-cover-text{position:absolute;z-index:2;left:20px;right:20px;bottom:16px;max-width:none!important;min-width:0;color:var(--mm-white)}
+.cg-page-intro.v90-cover .v90-cover-text{position:absolute;z-index:2;left:20px;right:20px;bottom:12px;max-width:none!important;min-width:0;color:var(--mm-white)}
 .cg-page-intro.v90-cover .v90-cover-kicker{max-width:100%;margin:0 0 6px;font:600 11px/14px var(--mm-body);letter-spacing:.18em;text-transform:uppercase;color:var(--mm-white)!important;overflow-wrap:anywhere}
-.cg-page-intro.v90-cover .v90-cover-title{max-width:100%!important;margin:0!important;font:italic 400 44px/44px var(--mm-display)!important;letter-spacing:0!important;text-transform:none;color:var(--mm-white)!important;text-shadow:0 1px 14px rgba(46,36,38,.35);overflow-wrap:anywhere}
+.cg-page-intro.v90-cover .v90-cover-title{max-width:100%!important;margin:0!important;font:italic 500 54px/46px var(--mm-display)!important;letter-spacing:0!important;text-transform:none;color:var(--mm-white)!important;text-shadow:0 1px 14px rgba(46,36,38,.35);overflow-wrap:anywhere}
 .cg-page-intro:not(.v90-cover){min-height:0!important;margin:0!important;padding:4px 2px 0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}
 .cg-page-intro:not(.v90-cover)::before,.cg-page-intro:not(.v90-cover)::after{content:none!important}
 #more-insights .cg-page-intro h2{margin:6px 0 4px;font:600 22px/1.2 var(--mm-body);color:var(--mm-ink)}
@@ -6369,7 +6377,7 @@ label,.field label,.v75-plan-input,.cg-basic-control label,.v76-finance-form lab
 .topnav-inner{padding:10px 28px}
 .cg-brand-seal{width:40px!important;height:40px!important;border:0!important;border-radius:50%!important;background:var(--mm-accent)!important;color:#fff!important;box-shadow:none!important;transform:none!important;font:600 13px/1 var(--mm-body)!important;letter-spacing:.04em!important}
 .cg-brand-seal i,.cg-brand-note{display:none!important}
-.topnav-name{font:600 18px/1 var(--mm-body);letter-spacing:-.01em;color:var(--mm-ink)}
+.topnav-name{font:600 18px/1 var(--mm-display);font-size-adjust:.47;letter-spacing:0;color:var(--mm-ink)}
 .topnav-links{padding:5px;border-radius:999px;background:var(--mm-nav);box-shadow:0 8px 22px rgba(52,42,43,.18);gap:2px!important}
 .topnav-link{min-height:44px!important;padding:0 18px!important;border:0!important;border-radius:999px!important;background:transparent!important;color:var(--mm-nav-label)!important;font:600 13px/1 var(--mm-body)!important;box-shadow:none!important;transform:none!important}
 .topnav-link:hover{border:0!important;background:rgba(255,253,249,.1)!important;color:#fff!important}
@@ -6405,7 +6413,7 @@ label,.field label,.v75-plan-input,.cg-basic-control label,.v76-finance-form lab
 .v78-schedule-row time{font:600 12px var(--mm-body)}
 /* Workout plan and logger */
 .winter-arc-page-header{padding:14px 18px!important}
-.winter-arc-page-header .winter-arc-page-heading h1{margin:2px 0 0;font:italic 400 34px/1.08 var(--mm-display)!important;letter-spacing:0!important;color:var(--mm-ink)}
+.winter-arc-page-header .winter-arc-page-heading h1{margin:2px 0 0;font:600 34px/1.08 var(--mm-display)!important;font-size-adjust:.47;letter-spacing:0!important;color:var(--mm-ink)}
 .winter-arc-page-heading>span{font:600 11px/1.3 var(--mm-body);letter-spacing:.16em;color:var(--mm-ink2)}
 .winter-arc-back{border:0!important;border-radius:999px!important;background:var(--mm-page)!important;color:var(--mm-accent)!important;box-shadow:inset 0 0 0 1px rgba(102,74,78,.22)}
 .wa-exercise{border:0!important;border-radius:18px!important;background:var(--mm-page)!important;box-shadow:none!important}
@@ -6472,7 +6480,7 @@ label,.field label,.v75-plan-input,.cg-basic-control label,.v76-finance-form lab
 .sync-detail-list,.sync-conflict-item,.v78-catch-grid section,.v78-shortcut-card{border:0;border-radius:16px;background:var(--mm-card)}
 .lh-signin-overlay{background:rgba(46,36,38,.88)}
 .lh-signin-card{border:0!important;border-radius:24px;background:var(--mm-page);box-shadow:0 24px 60px rgba(0,0,0,.25)}
-.lh-signin-card h1{font:italic 400 40px/1.1 var(--mm-display);color:var(--mm-ink)}
+.lh-signin-card h1{font:italic 500 40px/1.1 var(--mm-display);color:var(--mm-ink)}
 .v76-money-stats{grid-template-columns:repeat(3,minmax(0,1fr))!important}
 .v76-money-stats dd{overflow-wrap:anywhere}
 .data-trust-banner{border:0!important;border-radius:20px;background:var(--mm-white)!important;color:var(--mm-ink)!important;box-shadow:0 12px 32px rgba(46,36,38,.18)!important}
@@ -6510,7 +6518,7 @@ body.night-mode .challenge-amend-row.done,body.night-mode .daily-basics-row.done
 @media(min-width:1024px){
   .cg-page-intro.v90-cover{height:220px}
   .cg-page-intro.v90-cover .v90-cover-text{left:28px;right:28px;bottom:18px}
-  .cg-page-intro.v90-cover .v90-cover-title{font-size:56px!important;line-height:56px!important}
+  .cg-page-intro.v90-cover .v90-cover-title{font-size:66px!important;line-height:60px!important}
 }
 @media(max-width:960px){
   .v75-mobile-nav.mobile-command-nav{left:12px!important;right:12px!important;bottom:calc(10px + env(safe-area-inset-bottom))!important;max-width:520px;min-height:0!important;margin:0 auto;padding:6px!important;gap:2px!important;border:0!important;border-radius:999px!important;background:var(--mm-nav)!important;box-shadow:0 10px 28px rgba(46,36,38,.28)!important}
@@ -6537,13 +6545,12 @@ body.night-mode .challenge-amend-row.done,body.night-mode .daily-basics-row.done
   .winter-arc-page-header .winter-arc-page-heading h1{font-size:30px!important;line-height:1.08!important}
 }
 @media(max-width:390px){
-  .cg-page-intro.v90-cover .v90-cover-title{font-size:40px!important;line-height:42px!important}
   .v89-plan-card{grid-template-columns:minmax(0,1fr) 92px;column-gap:14px}
   .v89-plan-card .v90-plan-thumb{width:92px;height:92px;border-radius:16px}
 }
 @media(max-width:340px){
   .cg-page-intro.v90-cover .v90-cover-text{left:16px;right:16px;bottom:14px}
-  .cg-page-intro.v90-cover .v90-cover-title{font-size:34px!important;line-height:38px!important}
+  .cg-page-intro.v90-cover .v90-cover-title{font-size:46px!important;line-height:44px!important}
   .v75-mobile-nav .mobile-command-item{font-size:9px!important}
   .v75-segmented{grid-template-columns:1fr}
   .v76-money-stats{grid-template-columns:minmax(0,1fr)!important}
@@ -6608,7 +6615,7 @@ body.night-mode .challenge-amend-row.done,body.night-mode .daily-basics-row.done
 .v95-water-custom-row label{display:flex;flex-direction:column;gap:4px;font-size:12px}
 .v95-water-custom-row input{width:120px;min-height:44px}
 .v95-weight-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px;margin-bottom:8px}
-.v95-weight-latest{font:700 26px var(--mm-display,inherit)}
+.v95-weight-latest{font:700 26px var(--mm-body,inherit)}
 .v95-weight-arrow{font:700 22px var(--mono);line-height:1}
 .v95-trend-down{color:#2E7D4F}
 .v95-trend-up{color:#B3261E}

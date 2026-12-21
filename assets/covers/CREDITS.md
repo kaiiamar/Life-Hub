@@ -23,3 +23,13 @@ saved as WebP. The Finance cover also has brightness 0.93 so its kicker text kee
 | `plan-goals-card-640.webp` | 640×427 | "My 2027 plan" card thumbnail | A notebook reading "Goals Goals Goals Plans" beside a coffee | https://unsplash.com/photos/NvZvtjn6Wrg | Content Pixie (@contentpixie) |
 Savings goals with no keyword match get one of the five gallery photos by a stable hash of the goal ID.
 Any new cover photo must be re-checked for AA contrast under the title scrim.
+
+## Fonts
+The app's fonts are self-hosted in `assets/fonts/` (no font CDN at runtime) and precached by
+`sw.js`. They are the unmodified Google Fonts WOFF2 files (Latin subset, variable weight), used
+under the **SIL Open Font License 1.1**; the full licence texts sit next to the files.
+| File | Font | Used for | Copyright | Licence |
+|---|---|---|---|---|
+| `CormorantGaramond-Italic-latin.woff2` | Cormorant Garamond Italic | Cover photo titles (Medium Italic 500), sign-in title | Copyright 2015 the Cormorant Project Authors (github.com/CatharsisFonts/Cormorant) | `assets/fonts/CormorantGaramond-OFL.txt` |
+| `CormorantGaramond-latin.woff2` | Cormorant Garamond | Card and section headings, sheet titles, the "Life Hub" name (SemiBold 600) | Copyright 2015 the Cormorant Project Authors (github.com/CatharsisFonts/Cormorant) | `assets/fonts/CormorantGaramond-OFL.txt` |
+| `DMSans-latin.woff2` | DM Sans | All other text: dates, buttons, labels, money amounts, inputs | Copyright 2014 the DM Sans Project Authors (github.com/googlefonts/dm-fonts) | `assets/fonts/DMSans-OFL.txt` |

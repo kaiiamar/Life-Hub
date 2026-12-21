@@ -25,6 +25,10 @@ var SHELL=[
   // Only the Dashboard cover is needed for an offline first paint. Other covers
   // and gallery photos are cached at runtime by the network-first branch below.
   'assets/covers/today-daily-planner.webp',
+  // Self-hosted fonts used by style-new.css, so titles and body text work offline.
+  'assets/fonts/CormorantGaramond-latin.woff2',
+  'assets/fonts/CormorantGaramond-Italic-latin.woff2',
+  'assets/fonts/DMSans-latin.woff2',
   'js/state.js',
   'js/persistence.js',
   'js/navigation.js',
