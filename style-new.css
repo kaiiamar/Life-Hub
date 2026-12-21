@@ -6626,3 +6626,42 @@ body.night-mode .challenge-amend-row.done,body.night-mode .daily-basics-row.done
 .v95-weight-value{font:600 11px var(--mono);fill:var(--text)}
 .cg-trend-card .v75-trend-labels{font-size:12px}
 .v95-now-status{font-weight:600}
+/* v97 — compact Movement (selected day, week strip, collapsed sections) and savings goal rows */
+#v75-movement>.v97-move-section{grid-column:1/-1}
+.v97-move-day-copy{min-width:0}
+.v97-move-day-card .v97-move-meta{margin:2px 0 0;font-size:14px;font-weight:600}
+.v97-move-day-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+.v97-move-week .v75-card-head{margin-bottom:10px}
+@media(max-width:760px){#v75-movement>.v97-move-week{min-height:0}}
+.v97-move-strip{padding:2px 0 0}
+.tracker-strip-day.optional .tracker-strip-circle{border-style:dashed}
+.tracker-strip-day.moved .tracker-strip-circle{border-style:dashed;background:transparent;color:var(--text2)}
+.v97-move-section>summary{position:relative;display:flex;flex-direction:column;justify-content:center;gap:2px;min-height:44px;padding-right:30px;cursor:pointer;list-style:none}
+.v97-move-section>summary::-webkit-details-marker{display:none}
+.v97-move-section>summary::after{content:'›';position:absolute;right:6px;top:50%;margin-top:-11px;font-size:20px;line-height:1;color:var(--text2);transition:transform .2s}
+.v97-move-section[open]>summary::after{transform:rotate(90deg)}
+.v97-move-section>summary h2{margin:0}
+.v97-move-summary-line{min-width:0;font-size:13px;color:var(--text2);overflow-wrap:anywhere}
+.v97-move-summary-line strong{color:var(--text)}
+.v97-move-summary-line .v95-weight-arrow{font-size:15px}
+.v97-move-section-body{margin-top:14px}
+.v97-goal-list{gap:8px}
+.v97-goal-row{border-radius:14px;background:var(--mm-card,var(--cg-paper))}
+.v97-goal-summary{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 12px;min-height:44px;padding:12px 38px 12px 14px;cursor:pointer;list-style:none}
+.v97-goal-summary::-webkit-details-marker{display:none}
+.v97-goal-summary::after{content:'›';position:absolute;right:16px;top:12px;font-size:18px;line-height:1;color:var(--text2);transition:transform .2s}
+.v97-goal-row[open]>.v97-goal-summary::after{transform:rotate(90deg)}
+.v97-goal-name{min-width:0;font-weight:600;overflow-wrap:anywhere}
+.v97-goal-amount{font:700 15px var(--mono);text-align:right;white-space:nowrap}
+.v97-goal-of{font-weight:500;font-size:12px;color:var(--text2)}
+.v97-goal-bar{grid-column:1/-1;width:100%;height:4px;border:0;border-radius:99px;background:var(--mm-track,rgba(0,0,0,.1));overflow:hidden;-webkit-appearance:none;appearance:none}
+.v97-goal-bar::-webkit-progress-bar{background:var(--mm-track,rgba(0,0,0,.1));border-radius:99px}
+.v97-goal-bar::-webkit-progress-value{background:var(--mm-accent,var(--moss));border-radius:99px}
+.v97-goal-bar::-moz-progress-bar{background:var(--mm-accent,var(--moss));border-radius:99px}
+.v97-goal-date{grid-column:1/-1;font-size:12px;color:var(--text2)}
+.v97-goal-row>.v76-money-card{margin:0;border-left:0;box-shadow:none;border-top:1px solid var(--mm-hair,var(--border2));border-radius:0 0 14px 14px}
+.v97-goal-row .v90-goal-photo{border-radius:0}
+.v97-goals-reached>summary{display:flex;align-items:center;min-height:44px;cursor:pointer;font-weight:600;color:var(--text2)}
+.v97-goals-reached .v97-goal-row+.v97-goal-row{margin-top:8px}
+@media(max-width:360px){.v97-goal-summary{grid-template-columns:minmax(0,1fr)}.v97-goal-amount{text-align:left}}
+.v97-move-section[open]>summary .v97-move-summary-line{display:none}

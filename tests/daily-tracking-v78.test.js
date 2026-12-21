@@ -61,7 +61,8 @@ describe('R3 date-level planned workout completion',function(){
     expect(document.getElementById('v75-movement').textContent).toContain('TODAY’S FIXED PLAN');
     expect(document.getElementById('v75-movement').textContent).toContain('Walk replaced Upper B');
     expect(document.getElementById('v75-movement').textContent).toContain('moved to 2026-11-27');
-    expect(document.querySelectorAll('#v75-movement .v78-schedule-row')).toHaveLength(7);
+    // v97: the week is a seven-day strip; the selected day shows in full above it.
+    expect(document.querySelectorAll('#v75-movement .v97-move-strip [data-v97-move-day]')).toHaveLength(7);
     expect(document.getElementById('v75-movement').textContent).not.toContain('Flexible R2 rotation');
   });
 
@@ -81,12 +82,13 @@ describe('R3 date-level planned workout completion',function(){
     expect(document.querySelectorAll('#v75-dashboard [data-v78-completion-date]')).toHaveLength(1);
     expect(document.querySelector('#v75-dashboard [data-v78-plan-date]').textContent).toBe('View plan');
     expect(document.querySelector('#v75-dashboard').textContent).not.toMatch(/Start workout|Resume workout/i);
-    const rows=Array.from(document.querySelectorAll('#v75-movement .v78-schedule-row'));
-    expect(rows).toHaveLength(7);
-    expect(rows.map(function(row){return row.querySelector('strong').textContent})).toEqual(['Upper A','Optional · Mobility + Pilates','Lower A','Upper B','Optional · 25-minute cycle + 20-minute StairMaster','Lower B','Minimum 90-minute walk']);
-    expect(rows.slice(0,2).every(function(row){return !row.querySelector('input').disabled})).toBe(true);
-    expect(rows.slice(2).every(function(row){return row.querySelector('input').disabled})).toBe(true);
-    expect(document.querySelectorAll('#v75-movement [data-v78-plan-date]')).toHaveLength(8);
+    // v97: one day shows in full at a time; tapping each strip day reaches its plan and completion control.
+    const days=Array.from(document.querySelectorAll('#v75-movement .v97-move-strip [data-v97-move-day]')).map(function(button){return button.getAttribute('data-v97-move-day')});
+    expect(days).toHaveLength(7);
+    const rows=days.map(function(day){document.querySelector('#v75-movement .v97-move-strip [data-v97-move-day="'+day+'"]').click();const card=document.querySelector('#v75-movement .v97-move-day-card');expect(card.getAttribute('data-v97-selected-day')).toBe(day);expect(card.querySelectorAll('[data-v78-plan-date]')).toHaveLength(1);return {label:card.querySelector('h2').textContent,disabled:card.querySelector('input[data-v78-completion-date]').disabled}});
+    expect(rows.map(function(row){return row.label})).toEqual(['Upper A','Optional · Mobility + Pilates','Lower A','Upper B','Optional · 25-minute cycle + 20-minute StairMaster','Lower B','Minimum 90-minute walk']);
+    expect(rows.slice(0,2).every(function(row){return !row.disabled})).toBe(true);
+    expect(rows.slice(2).every(function(row){return row.disabled})).toBe(true);
     expect(document.querySelector('#v75-movement').textContent).not.toMatch(/Start Workout|Resume Workout|Add Set|Same as last time/);
   });
 });
