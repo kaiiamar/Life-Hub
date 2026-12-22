@@ -6636,6 +6636,8 @@ body.night-mode .challenge-amend-row.done,body.night-mode .daily-basics-row.done
 .v97-move-strip{padding:2px 0 0}
 .tracker-strip-day.optional .tracker-strip-circle{border-style:dashed}
 .tracker-strip-day.moved .tracker-strip-circle{border-style:dashed;background:transparent;color:var(--text2)}
+/* v98: an optional day set to Not today reads as quietly settled, neither done nor flagged. */
+.tracker-strip-day.settled .tracker-strip-circle{border-color:transparent;background:var(--mm-deep,var(--border2));color:var(--mm-ink2,var(--text2))}
 .v97-move-section>summary{position:relative;display:flex;flex-direction:column;justify-content:center;gap:2px;min-height:44px;padding-right:30px;cursor:pointer;list-style:none}
 .v97-move-section>summary::-webkit-details-marker{display:none}
 .v97-move-section>summary::after{content:'›';position:absolute;right:6px;top:50%;margin-top:-11px;font-size:20px;line-height:1;color:var(--text2);transition:transform .2s}
