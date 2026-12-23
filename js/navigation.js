@@ -328,8 +328,6 @@ function ensureChartJs(cb){
 }
 
 function nav(page,onComplete){
-  // Transition out current page
-  var current=document.querySelector('.page.active');
   var pageEl=document.getElementById('page-'+page);
   var shellPage=page==='winter-arc'?'workout':page;
   if(!pageEl)return;
@@ -361,15 +359,9 @@ function nav(page,onComplete){
     if(typeof onComplete==='function')setTimeout(onComplete,0);
   }
 
-  if(current&&current!==pageEl){
-    current.classList.add('page-leaving');
-    setTimeout(function(){
-      current.classList.remove('page-leaving');
-      applyNav();
-    },180);
-  }else{
-    applyNav();
-  }
+  // v98: switch straight away. Waiting 180 ms for the old page to fade out made every
+  // tab tap feel slow; the new page still fades in (.page.active animation).
+  applyNav();
 }
 
 function subNav(section,tab,trigger){

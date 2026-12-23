@@ -2,7 +2,7 @@
 // REVISIONED DOMAIN PERSISTENCE
 // ============================================================
 var LIFEHUB_SCHEMA_VERSION=8;
-var LIFEHUB_RELEASE='v97';
+var LIFEHUB_RELEASE='v98';
 var LIFEHUB_FINANCE_ADAPTER_V1=Object.freeze({firstSchema:2,lastSchema:8,maxPence:99999999,codes:Object.freeze({debts:'finance-debts-pence-v1',debtPayments:'finance-debt-payments-unversioned-v1',savingsGoals:'finance-savings-goals-pence-v1',savingsDeposits:'finance-savings-deposits-unversioned-v1'})});
 var LIFEHUB_SAVINGS_GOAL_ADAPTER_V1=Object.freeze({firstSchema:2,lastSchema:8,maxPence:99999999,baseFields:Object.freeze(['color','current','deadline','icon','id','name','note','priority','target']),monthlyFields:Object.freeze(['color','current','deadline','icon','id','monthlyContribution','name','note','priority','target'])});
 var LIFEHUB_RETIRED_BOOLEAN_MARKERS_V1=Object.freeze({__trainingMigrated:true,__hmBlockSeeded:true,__hmBlockV2:true,__hmBlock5wkV3:true});
@@ -120,7 +120,10 @@ function _loadClientId(){
   try{var id=localStorage.getItem(LIFEHUB_CLIENT_KEY);if(id)return id;id='web-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);localStorage.setItem(LIFEHUB_CLIENT_KEY,id);return id}catch(e){return 'web-session-'+Math.random().toString(36).slice(2,10)}
 }
 function _clone(value){return value===undefined?undefined:JSON.parse(JSON.stringify(value))}
-function _byteLength(value){var text=typeof value==='string'?value:JSON.stringify(value);try{return new Blob([text]).size}catch(e){return unescape(encodeURIComponent(text)).length}}
+// v98: UTF-8 byte count without a Blob. Validation calls this once per stored string,
+// and creating that many Blobs made every save slow. The count matches Blob.size,
+// including 3 bytes for an unpaired surrogate (encoded as U+FFFD).
+function _byteLength(value){var text=typeof value==='string'?value:JSON.stringify(value);if(typeof text!=='string')text=String(text);var bytes=0;for(var i=0;i<text.length;i++){var code=text.charCodeAt(i);if(code<0x80)bytes+=1;else if(code<0x800)bytes+=2;else if(code>=0xD800&&code<=0xDBFF&&i+1<text.length){var next=text.charCodeAt(i+1);if(next>=0xDC00&&next<=0xDFFF){bytes+=4;i++}else bytes+=3}else bytes+=3}return bytes}
 function _stable(value){
   if(value===null||typeof value!=='object')return JSON.stringify(value);
   if(Array.isArray(value))return '['+value.map(_stable).join(',')+']';
@@ -791,9 +794,17 @@ function _validJournalGeneration(value){
   return _validJournalRelationships(value.metadata,value.queue,_reconstructJournalCloud(value.state,value.metadata,value.queue,value.conflicts));
 }
 function _journalMarker(raw){try{var marker=JSON.parse(raw||'null');return _isPlainRecord(marker)&&_journalHasOnly(marker,['slot','generation','commitId'])&&(marker.slot===0||marker.slot===1)&&Number.isSafeInteger(marker.generation)&&marker.generation>0&&_validJournalCommitId(marker.commitId,true)?marker:null}catch(e){return null}}
+// v98: during one durable save the same slot is read back several times (readback,
+// selected-slot readback, head pruning). An identical stored string read on the same
+// day in the same save gives the same answer, so its full validation runs once.
+var _journalSlotMemo=null;
 function _readJournalSlot(slot,version){
   if(slot!==0&&slot!==1)return null;var keys=version===1?LIFEHUB_V78_JOURNAL_SLOT_KEYS:LIFEHUB_JOURNAL_SLOT_KEYS;
-  try{var raw=localStorage.getItem(keys[slot]);if(!raw)return null;var value=JSON.parse(raw);return (version===1?_validV78JournalGeneration(value):_validJournalGeneration(value))?value:null}catch(e){return null}
+  try{var raw=localStorage.getItem(keys[slot]);if(!raw)return null;var value=JSON.parse(raw),memo=_journalSlotMemo,day=memo?_localDayKeyNow():null;
+    if(memo&&memo.day===day)for(var i=0;i<memo.entries.length;i++){var entry=memo.entries[i];if(entry.version===version&&entry.raw===raw)return entry.valid?value:null}
+    var valid=version===1?_validV78JournalGeneration(value):_validJournalGeneration(value);
+    if(memo&&memo.day===day){memo.entries.push({version:version,raw:raw,valid:!!valid});if(memo.entries.length>4)memo.entries.shift()}
+    return valid?value:null}catch(e){return null}
 }
 function _selectedV79Candidates(){var out=[],seen={};function add(marker){if(!marker)return;var value=_readJournalSlot(marker.slot,2),key=marker.slot+':'+marker.generation+':'+(marker.commitId||'legacy');if(value&&value.generation===marker.generation&&(marker.commitId===undefined||value.commitId===marker.commitId)&&!seen[key]){seen[key]=true;out.push({slot:marker.slot,value:value,version:2,marker:marker})}}try{add(_journalMarker(localStorage.getItem(LIFEHUB_JOURNAL_HEAD_KEY)));add(_journalMarker(localStorage.getItem(LIFEHUB_JOURNAL_PREVIOUS_HEAD_KEY)))}catch(e){}return out}
 function _v78JournalCandidates(){var head=null;try{var raw=localStorage.getItem(LIFEHUB_V78_JOURNAL_HEAD_KEY);if(raw==='0'||raw==='1')head=Number(raw)}catch(e){}var order=head===null?[0,1]:[head,head===0?1:0],out=[];order.forEach(function(slot){var value=_readJournalSlot(slot,1);if(value)out.push({slot:slot,value:value,version:1})});return out}
@@ -858,7 +869,7 @@ function _persistJournalGenerationLocked(commitId){
   _storageIssue=false;_storageMessage='';_applyJournalGeneration(payload);_committedGeneration=_clone(payload);_committedGenerationSlot=nextSlot;if(typeof _lifeHubStartupGeneration!=='undefined')_lifeHubStartupGeneration=_clone(payload);if(typeof _lifeHubStartupGenerationSlot!=='undefined')_lifeHubStartupGenerationSlot=nextSlot;_mirrorLegacyGeneration(payload);_pruneV78AfterTwoV79Selections();return true;
 }
 function _persistJournalGeneration(){
-  var lockId=_newJournalCommitId();_journalWriterBusy=false;if(!_acquireJournalWriterLock(lockId)&&!(_journalWriterLockFailure==='storage'&&_removeUnselectedV78ForQuota()&&_acquireJournalWriterLock(lockId))){_journalWriterBusy=_journalWriterLockFailure==='busy';if(!_journalWriterBusy)_setLocalStorageIssue('local-storage-write');return false}try{return _persistJournalGenerationLocked(lockId)}finally{_releaseJournalWriterLock(lockId)}
+  var lockId=_newJournalCommitId();_journalWriterBusy=false;if(!_acquireJournalWriterLock(lockId)&&!(_journalWriterLockFailure==='storage'&&_removeUnselectedV78ForQuota()&&_acquireJournalWriterLock(lockId))){_journalWriterBusy=_journalWriterLockFailure==='busy';if(!_journalWriterBusy)_setLocalStorageIssue('local-storage-write');return false}_journalSlotMemo={day:_localDayKeyNow(),entries:[]};try{return _persistJournalGenerationLocked(lockId)}finally{_journalSlotMemo=null;_releaseJournalWriterLock(lockId)}
 }
 function _completePendingSplitRecovery(){
   var pending=_pendingSplitRecovery;if(!pending)return;_pendingSplitRecovery=null;_rootMetadataDisposition='legacy-root-ignored-after-split-validation';
