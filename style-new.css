@@ -6643,6 +6643,7 @@ body.night-mode .btn-accent,body.night-mode .app-v75 .btn-accent,body.night-mode
 body.night-mode .app-v75 .v75-now .cg-statement-label,body.night-mode .tracker-today,body.night-mode .v90-tag{background:var(--mm-rose-soft)!important;color:var(--mm-page)!important}
 body.night-mode .tracker-strip-day.done .tracker-strip-circle{background:var(--mm-rose-soft);color:var(--mm-page)}
 body.night-mode .v75-segmented button.active{color:var(--mm-accent)!important;box-shadow:0 1px 3px rgba(0,0,0,.4)!important}
+body.night-mode .v75-mobile-nav .mobile-command-item.active,body.night-mode .topnav-link.active{background:var(--mm-accent)!important;color:var(--mm-page)!important}
 body.night-mode .btn-ghost,body.night-mode .app-v75 .btn-ghost,body.night-mode .btn:not(.btn-accent),body.night-mode .cg-water-chip,body.night-mode .winter-arc-back{box-shadow:inset 0 0 0 1px rgba(226,195,200,.30)!important}
 body.night-mode .v90-main-goal .v76-money-stats div{background:rgba(30,24,25,.38)}
 body.night-mode .v95-trend-down{color:#7CC495}
