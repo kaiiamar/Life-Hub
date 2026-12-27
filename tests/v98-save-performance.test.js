@@ -28,10 +28,11 @@ describe('v98 save performance',function(){
     const marker=head(window),stored=JSON.parse(window.localStorage.getItem(SLOTS[marker.slot]));
     expect(stored.state.water).toEqual({'2026-11-26':3,'2026-11-27':2});
     expect(window.eval('_committedGeneration.commitId')).toBe(marker.commitId);
-    // The last-known-good capture, the committed base, the head read at lock time and
-    // the new slot readback (v97 ran 7); the selected-slot readback and head pruning
-    // reuse results from the same save.
-    expect(calls.mock.calls.length).toBe(4);
+    // The head read at lock time and the new slot readback (v97 ran 7, v98 ran 4). v99:
+    // the last-known-good capture and the committed base reuse the previous save's
+    // readback of the committed generation; the selected-slot readback and head
+    // pruning reuse results from the same save.
+    expect(calls.mock.calls.length).toBe(2);
     expect(window.eval('_journalSlotMemo')).toBeNull();
   });
   it('never reuses a result outside a save or for different stored text',function(){

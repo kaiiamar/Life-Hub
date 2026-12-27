@@ -811,6 +811,11 @@ function _v78JournalCandidates(){var head=null;try{var raw=localStorage.getItem(
 function _journalGenerationCandidates(){return _selectedV79Candidates().concat(_v78JournalCandidates())}
 var _committedGeneration=null;
 var _committedGenerationSlot=null;
+// v99: every assignment to _committedGeneration is a fresh _clone and nothing mutates it
+// in place, so object identity plus the local day identifies content that was already
+// validated. A save then validates the committed generation once instead of on every check.
+var _committedGenerationVerified=null;
+function _committedGenerationValidV99(){var g=_committedGeneration;if(!g)return false;var day=_localDayKeyNow();if(_committedGenerationVerified&&_committedGenerationVerified.record===g&&_committedGenerationVerified.day===day)return true;var ok=!!(_validJournalGeneration(g)||_validV78JournalGeneration(g));if(ok)_committedGenerationVerified={record:g,day:day};return ok}
 var _preserveConcurrentWinnerOnRollback=false;
 var _lastSaveAdoptedConcurrentWinner=false;
 var _journalWriterBusy=false;
@@ -838,8 +843,9 @@ function _releaseJournalWriterLock(lockId){try{if(_ownsJournalWriterLock(lockId)
 function _requireJournalWriterLock(lockId){if(!_ownsJournalWriterLock(lockId))throw new Error('writer-lock-lost')}
 function _persistJournalGenerationLocked(commitId){
   var lockId=commitId;
-  var base=_committedGeneration&&_committedGeneration.version===2&&_validJournalGeneration(_committedGeneration)&&(_committedGenerationSlot===0||_committedGenerationSlot===1)?{slot:_committedGenerationSlot,generation:_committedGeneration.generation,commitId:_committedGeneration.commitId}:null;
-  function selectedAtDurableHead(){try{var head=_journalMarker(localStorage.getItem(LIFEHUB_JOURNAL_HEAD_KEY)),record=head&&_readJournalSlot(head.slot,2);if(head&&record&&record.generation===head.generation&&(head.commitId===undefined||record.commitId===head.commitId)){var prepared=prepareLifeHubCandidate(record.state,{importMode:false,savingsGoalsMigrationSource:'local'});if(prepared.ok)return {slot:head.slot,record:record,prepared:prepared,version:2}}}catch(e){}return _preparedJournalGeneration()}
+  var base=_committedGeneration&&_committedGeneration.version===2&&_committedGenerationValidV99()&&(_committedGenerationSlot===0||_committedGenerationSlot===1)?{slot:_committedGenerationSlot,generation:_committedGeneration.generation,commitId:_committedGeneration.commitId}:null;
+  // v99: _readJournalSlot has just run the same prepare inside _validJournalGeneration, and applyWinner prepares when selected.prepared is missing.
+  function selectedAtDurableHead(){try{var head=_journalMarker(localStorage.getItem(LIFEHUB_JOURNAL_HEAD_KEY)),record=head&&_readJournalSlot(head.slot,2);if(head&&record&&record.generation===head.generation&&(head.commitId===undefined||record.commitId===head.commitId))return {slot:head.slot,record:record,version:2}}catch(e){}return _preparedJournalGeneration()}
   function selectedMatchesCommitted(selected){if(!_committedGeneration)return !selected;return !!(selected&&selected.slot===_committedGenerationSlot&&selected.record&&selected.record.version===_committedGeneration.version&&_same(selected.record,_committedGeneration))}
   function applyWinner(selected){if(!selected||!selected.record)return false;var prepared=selected.prepared||prepareLifeHubCandidate(selected.record.state,{importMode:false,savingsGoalsMigrationSource:'local'});if(!prepared.ok)return false;_applyJournalGeneration(selected.record);STATE=prepared.state;_localSnapshots=_clone(STATE);_committedGeneration=_clone(selected.record);_committedGenerationSlot=selected.slot;if(typeof _lifeHubStartupGeneration!=='undefined')_lifeHubStartupGeneration=_clone(selected.record);if(typeof _lifeHubStartupGenerationSlot!=='undefined')_lifeHubStartupGenerationSlot=selected.slot;_mirrorLegacyGeneration(selected.record);_preserveConcurrentWinnerOnRollback=true;return true}
   var originalHeadRaw=null;try{originalHeadRaw=localStorage.getItem(LIFEHUB_JOURNAL_HEAD_KEY)}catch(e){}
@@ -866,7 +872,7 @@ function _persistJournalGenerationLocked(commitId){
     console.error('Local state save failed at '+stage+'.');_setLocalStorageIssue(stage.indexOf('readback')!==-1?'local-storage-readback':retried?'local-storage-quota':'local-storage-write');return false
   }
   if(!_ownsJournalWriterLock(lockId)){if(adoptWinner())return false;_setLocalStorageIssue('local-storage-readback');return false}
-  _storageIssue=false;_storageMessage='';_applyJournalGeneration(payload);_committedGeneration=_clone(payload);_committedGenerationSlot=nextSlot;if(typeof _lifeHubStartupGeneration!=='undefined')_lifeHubStartupGeneration=_clone(payload);if(typeof _lifeHubStartupGenerationSlot!=='undefined')_lifeHubStartupGenerationSlot=nextSlot;_mirrorLegacyGeneration(payload);_pruneV78AfterTwoV79Selections();return true;
+  _storageIssue=false;_storageMessage='';_applyJournalGeneration(payload);_committedGeneration=_clone(payload);_committedGenerationVerified={record:_committedGeneration,day:_journalSlotMemo?_journalSlotMemo.day:_localDayKeyNow()};_committedGenerationSlot=nextSlot;if(typeof _lifeHubStartupGeneration!=='undefined')_lifeHubStartupGeneration=_clone(payload);if(typeof _lifeHubStartupGenerationSlot!=='undefined')_lifeHubStartupGenerationSlot=nextSlot;_mirrorLegacyGeneration(payload);_pruneV78AfterTwoV79Selections();return true;
 }
 function _persistJournalGeneration(){
   var lockId=_newJournalCommitId();_journalWriterBusy=false;if(!_acquireJournalWriterLock(lockId)&&!(_journalWriterLockFailure==='storage'&&_removeUnselectedV78ForQuota()&&_acquireJournalWriterLock(lockId))){_journalWriterBusy=_journalWriterLockFailure==='busy';if(!_journalWriterBusy)_setLocalStorageIssue('local-storage-write');return false}_journalSlotMemo={day:_localDayKeyNow(),entries:[]};try{return _persistJournalGenerationLocked(lockId)}finally{_journalSlotMemo=null;_releaseJournalWriterLock(lockId)}
@@ -1244,7 +1250,7 @@ function _flushPendingWrites(){
 function _captureSyncTransactionState(){
   return {state:_clone(STATE),cloudData:_clone(_cloudData),domainRevisions:_clone(_domainRevisions),domainExists:_clone(_domainExists),pendingDomains:_clone(_pendingDomains),syncConflicts:_clone(_syncConflicts),localSnapshots:_clone(_localSnapshots),domainSnapshotLoaded:_domainSnapshotLoaded,bootstrapCloudReadFailed:_bootstrapCloudReadFailed,bootstrapDirtyDomains:_clone(_bootstrapDirtyDomains),lastCloudUpdatedAt:typeof _lastCloudUpdatedAt==='undefined'?null:_lastCloudUpdatedAt,committedGeneration:_committedGeneration?_clone(_committedGeneration):null,committedGenerationSlot:_committedGenerationSlot};
 }
-function _captureLastKnownGoodState(){var memory=_captureSyncTransactionState(),durable=_committedGeneration&&(_validJournalGeneration(_committedGeneration)||_validV78JournalGeneration(_committedGeneration))?_clone(_committedGeneration):null;if(_isPlainRecord(_localSnapshots)&&Object.keys(_localSnapshots).length)memory.state=_clone(_localSnapshots);return {memory:memory,durable:durable,durableSlot:_committedGenerationSlot}}
+function _captureLastKnownGoodState(){var memory=_captureSyncTransactionState(),durable=_committedGenerationValidV99()?_clone(_committedGeneration):null;if(_isPlainRecord(_localSnapshots)&&Object.keys(_localSnapshots).length)memory.state=_clone(_localSnapshots);return {memory:memory,durable:durable,durableSlot:_committedGenerationSlot}}
 function _restoreSyncTransactionState(snapshot){
   if(!snapshot)return;STATE=_clone(snapshot.state);_cloudData=_clone(snapshot.cloudData);_domainRevisions=_clone(snapshot.domainRevisions);_domainExists=_clone(snapshot.domainExists);_pendingDomains=_clone(snapshot.pendingDomains);_syncConflicts=_clone(snapshot.syncConflicts);_localSnapshots=_clone(snapshot.localSnapshots);_domainSnapshotLoaded=snapshot.domainSnapshotLoaded;_bootstrapCloudReadFailed=snapshot.bootstrapCloudReadFailed;_bootstrapDirtyDomains=_clone(snapshot.bootstrapDirtyDomains);if(typeof _lastCloudUpdatedAt!=='undefined')_lastCloudUpdatedAt=snapshot.lastCloudUpdatedAt;_committedGeneration=snapshot.committedGeneration?_clone(snapshot.committedGeneration):null;_committedGenerationSlot=snapshot.committedGenerationSlot===0||snapshot.committedGenerationSlot===1?snapshot.committedGenerationSlot:null;
 }

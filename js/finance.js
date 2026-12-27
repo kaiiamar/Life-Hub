@@ -8,8 +8,9 @@ function destroyFC(id){if(finCharts[id]){finCharts[id].destroy();delete finChart
 // Dashboard view model and the numbers surface read the same numbers.
 // Requirements 12.4, 12.9.
 function financeTotals(){
-  var income=(STATE.income||[]).reduce(function(sum,item){return sum+Number(item.amount||0)},0);
-  var expenses=(STATE.expenses||[]).reduce(function(sum,item){return sum+Number(item.amount||0)},0);
+  // v99: main monthly totals leave out side income (stream side, v89); Side income 2027 and the monthly check-in show it separately.
+  var income=(STATE.income||[]).reduce(function(sum,item){return item&&item.stream==='side'?sum:sum+Number(item.amount||0)},0);
+  var expenses=(STATE.expenses||[]).reduce(function(sum,item){return item&&item.stream==='side'?sum:sum+Number(item.amount||0)},0);
   var savings=(STATE.accounts||[]).filter(function(account){return /sav/i.test(String(account.type||''))}).reduce(function(sum,account){return sum+Number(account.balance||0)},0);
   return {income:income,expenses:expenses,margin:income-expenses,savings:savings};
 }
