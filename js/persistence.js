@@ -2,7 +2,7 @@
 // REVISIONED DOMAIN PERSISTENCE
 // ============================================================
 var LIFEHUB_SCHEMA_VERSION=8;
-var LIFEHUB_RELEASE='v98';
+var LIFEHUB_RELEASE='v99';
 var LIFEHUB_FINANCE_ADAPTER_V1=Object.freeze({firstSchema:2,lastSchema:8,maxPence:99999999,codes:Object.freeze({debts:'finance-debts-pence-v1',debtPayments:'finance-debt-payments-unversioned-v1',savingsGoals:'finance-savings-goals-pence-v1',savingsDeposits:'finance-savings-deposits-unversioned-v1'})});
 var LIFEHUB_SAVINGS_GOAL_ADAPTER_V1=Object.freeze({firstSchema:2,lastSchema:8,maxPence:99999999,baseFields:Object.freeze(['color','current','deadline','icon','id','name','note','priority','target']),monthlyFields:Object.freeze(['color','current','deadline','icon','id','monthlyContribution','name','note','priority','target'])});
 var LIFEHUB_RETIRED_BOOLEAN_MARKERS_V1=Object.freeze({__trainingMigrated:true,__hmBlockSeeded:true,__hmBlockV2:true,__hmBlock5wkV3:true});
@@ -32,7 +32,7 @@ var LIFEHUB_DIAGNOSTIC_OPERATIONS=Object.freeze(['sync','bootstrap','read','writ
 var LIFEHUB_DIAGNOSTIC_STAGES=Object.freeze(['not-applicable','root-metadata','root-adapter','split-metadata','domain-envelope','domain-validation','composed-state','journal','parse','shape','envelope','current-validation','compatibility','migration','validation']);
 var LIFEHUB_VALIDATION_RULE_CODES=Object.freeze(['unknown-validation-rule','invalid-shape','limit-exceeded','invalid-number','invalid-date','invalid-reference','identity-mismatch','duplicate-value','required-field','unsupported-value','unsafe-content','inconsistent-value']);
 var LIFEHUB_DIAGNOSTIC_REASONS=Object.freeze(['not-applicable','Root metadata does not match the supported shape.','Stored data does not match the supported shape.','unsupported-json-state','known-adapter-invalid','durable-save-failed'].concat(LIFEHUB_VALIDATION_RULE_CODES));
-var LIFEHUB_DIAGNOSTIC_DOMAINS=Object.freeze(['none','goals','habits','workouts','prs','income','expenses','accounts','debts','savingsGoals','metrics','weeklyPlans','reviews','dailyPriorities','trainingEvents','challenges','trainingSessions','dailyCheckIns','reading','cycle','weeklyCheckIns','journal','mood','dailyHighlights','skincare','tasks','relationships','gratitude','wishlist','watchlist','roadmapChecklist','debtPayments','debtCharges','plannedPayments','savingsDeposits','savingsWithdrawals','reminders','water','waterSettings','commitments','netWorthSnapshots','sweep','companion','trainingPlan','weeklyIntention','weeklyIntentions','paydayCheckIns','yearReset','paydayPlan','routine','study','movementOverrides','legacy-training-marker','historical-tombstone','historical-retired-array','historical-retired-map','historical-preservation-map','historical-profile-scalar','__lifeHubV75','__lifeHubV76','__dailyBasicsV1','__winterArcHabitIntegrationV2','__mondayWeeksV1','__habitIntegrationsV1','__bodyCompositionPlanV4','__rehabHabitV1','__injuryReentryV1','__challenge75V1','__challenge75NameV1','__winterArcV1','__runHabitRetiredV1','__tasksMigrated','__plannerMigrated']);
+var LIFEHUB_DIAGNOSTIC_DOMAINS=Object.freeze(['none','goals','habits','workouts','prs','income','expenses','accounts','debts','savingsGoals','metrics','weeklyPlans','reviews','dailyPriorities','trainingEvents','challenges','trainingSessions','dailyCheckIns','reading','cycle','weeklyCheckIns','journal','mood','dailyHighlights','skincare','tasks','relationships','gratitude','wishlist','watchlist','roadmapChecklist','debtPayments','debtCharges','plannedPayments','savingsDeposits','savingsWithdrawals','reminders','water','waterSettings','commitments','netWorthSnapshots','sweep','companion','trainingPlan','weeklyIntention','weeklyIntentions','paydayCheckIns','yearReset','paydayPlan','routine','study','movementOverrides','upkeep','legacy-training-marker','historical-tombstone','historical-retired-array','historical-retired-map','historical-preservation-map','historical-profile-scalar','__lifeHubV75','__lifeHubV76','__dailyBasicsV1','__winterArcHabitIntegrationV2','__mondayWeeksV1','__habitIntegrationsV1','__bodyCompositionPlanV4','__rehabHabitV1','__injuryReentryV1','__challenge75V1','__challenge75NameV1','__winterArcV1','__runHabitRetiredV1','__tasksMigrated','__plannerMigrated']);
 var LIFEHUB_VALIDATION_FIELD_TEMPLATES=Object.freeze((function(){
   var values=['state'];
   LIFEHUB_DIAGNOSTIC_DOMAINS.forEach(function(domain){if(domain!=='none'&&domain.indexOf('historical-')!==0&&domain!=='legacy-training-marker')values.push('state.'+domain)});
@@ -56,6 +56,7 @@ var LIFEHUB_VALIDATION_FIELD_TEMPLATES=Object.freeze((function(){
     netWorthSnapshots:['{index}','{index}.date','{index}.value'],
     paydayCheckIns:['{key}','{key}.date','{key}.completedAt'],
     yearReset:['__reset2027V1','welcome2027DismissedV1','__paydayPlan2027V1','paydayPlanNoticeDismissedV1','paydayPlanUnmatchedV1'],
+    upkeep:['items','items.{index}','items.{index}.id','items.{index}.name','items.{index}.icon','items.{index}.every','items.{index}.unit','items.{index}.preferredDay','items.{index}.bookable','items.{index}.startFrom','items.{index}.lastDone','items.{index}.nextBooked','items.{index}.course','items.{index}.course.total','items.{index}.course.done','items.{index}.note','items.{index}.archived','log','log.{index}','log.{index}.id','log.{index}.itemId','log.{index}.date','log.{index}.note','__upkeepV1'],
     paydayPlan:['{index}','{index}.id','{index}.payday','{index}.availablePence','{index}.note','{index}.items','{index}.items.{index}','{index}.items.{index}.id','{index}.items.{index}.kind','{index}.items.{index}.refId','{index}.items.{index}.amountPence','{index}.items.{index}.recordId','{index}.items.{index}.note'],
     savingsGoals:['{index}','{index}.id','{index}.name','{index}.target','{index}.targetPence','{index}.current','{index}.currentPence','{index}.monthlyContribution','{index}.monthlyContributionPence','{index}.priority','{index}.icon','{index}.deadline','{index}.note','{index}.color','{index}.isLifetimeIsa'],
     debtPayments:['{index}','{index}.id','{index}.version','{index}.type','{index}.debtId','{index}.date','{index}.amount','{index}.amountPence','{index}.note','{index}.resultingBalancePence','{index}.createdAt'],
@@ -602,6 +603,35 @@ function _validateV75Domains(state,add,skipCrossDomainReferences){
   if(state.reviews&&state.reviews.legacyMonthly!==undefined){if(!_isPlainRecord(state.reviews.legacyMonthly))add('state.reviews.legacyMonthly','must be an object','invalid-shape');else Object.keys(state.reviews.legacyMonthly).forEach(function(key){if(!/^\d{4}-\d{2}$/.test(key)||!_isPlainRecord(state.reviews.legacyMonthly[key])||state.reviews.legacyMonthly[key].version===2)add('state.reviews.legacyMonthly.{key}','must preserve one legacy monthly review','inconsistent-value')})}
 }
 
+// v99 Upkeep: optional domain of repeating self-care items and their done log. Runs only when the domain is present.
+function _validateUpkeepV99(state,add){
+  if(state.upkeep===undefined)return;
+  var root=state.upkeep,base='state.upkeep';
+  if(!_financeExactKeysV1(root,['items','log'],['__upkeepV1'])){add(base,'contains unsupported or missing fields','invalid-shape');return}
+  if(root.__upkeepV1!==undefined&&root.__upkeepV1!==true)add(base+'.__upkeepV1','must be true when set','unsupported-value');
+  if(!Array.isArray(root.items)){add(base+'.items','expected array','invalid-shape');return}
+  if(!Array.isArray(root.log)){add(base+'.log','expected array','invalid-shape');return}
+  function date(value,path){if(!_validDateKey(value)||value<'2000-01-01'||value>'2200-12-31')add(path,'must be a real supported YYYY-MM-DD date','invalid-date')}
+  function optionalDate(value,path){if(value!==null)date(value,path)}
+  function text(value,path,max,required){if(typeof value!=='string')add(path,'must be text','invalid-shape');else if(required&&!value.trim())add(path,'is required','required-field');else if(value.length>max)add(path,'cannot exceed '+max+' characters','limit-exceeded');else if(_hasExecutableMarkupV1(value))add(path,'must be safe bounded text','unsafe-content')}
+  var itemIds=Object.create(null),logIds=Object.create(null);
+  root.items.forEach(function(item){var path=base+'.items.{index}';if(!_financeExactKeysV1(item,['id','name','every','unit','bookable','startFrom','lastDone','nextBooked','course','note','archived'],['icon','preferredDay'])){add(path,'contains unsupported or missing fields','invalid-shape');return}
+    if(!_validV75Id(item.id))add(path+'.id','must be a safe stable ID','unsupported-value');else if(itemIds[item.id])add(path+'.id','must be unique','duplicate-value');else itemIds[item.id]=true;
+    text(item.name,path+'.name',40,true);if(item.icon!==undefined)text(item.icon,path+'.icon',16,false);
+    if(!Number.isInteger(item.every)||item.every<1||item.every>24)add(path+'.every','must be a whole number from 1 to 24','invalid-number');
+    if(item.unit!=='weeks'&&item.unit!=='months')add(path+'.unit','must be weeks or months','unsupported-value');
+    if(item.preferredDay!==undefined&&item.preferredDay!==null&&['mon','tue','wed','thu','fri','sat','sun'].indexOf(item.preferredDay)===-1)add(path+'.preferredDay','must be a weekday or null','unsupported-value');
+    if(typeof item.bookable!=='boolean')add(path+'.bookable','must be boolean','unsupported-value');if(typeof item.archived!=='boolean')add(path+'.archived','must be boolean','unsupported-value');
+    optionalDate(item.startFrom,path+'.startFrom');optionalDate(item.lastDone,path+'.lastDone');optionalDate(item.nextBooked,path+'.nextBooked');
+    if(item.course!==null){if(!_financeExactKeysV1(item.course,['total','done'],[]))add(path+'.course','must be null or a total and done count','invalid-shape');else{if(!Number.isInteger(item.course.total)||item.course.total<1||item.course.total>99)add(path+'.course.total','must be a whole number from 1 to 99','invalid-number');if(!Number.isInteger(item.course.done)||item.course.done<0||item.course.done>999)add(path+'.course.done','must be a whole number from 0 to 999','invalid-number')}}
+    text(item.note,path+'.note',120,false);
+  });
+  root.log.forEach(function(row){var path=base+'.log.{index}';if(!_financeExactKeysV1(row,['id','itemId','date','note'],[])){add(path,'contains unsupported or missing fields','invalid-shape');return}
+    if(!_validV75Id(row.id))add(path+'.id','must be a safe stable ID','unsupported-value');else if(logIds[row.id])add(path+'.id','must be unique','duplicate-value');else logIds[row.id]=true;
+    if(typeof row.itemId!=='string'||!itemIds[row.itemId])add(path+'.itemId','must reference an upkeep item','invalid-reference');
+    date(row.date,path+'.date');text(row.note,path+'.note',120,false);
+  });
+}
 function _validateV76Finance(state,add,skipCrossDomainReferences){
   if(state.__lifeHubV76!==true)return;
   var max=99999999,debtIds=Object.create(null),goalIds=Object.create(null),transactionIds=Object.create(null);
@@ -629,7 +659,7 @@ function validateLifeHubState(state,options){
   var nodes=0;var stringBytes=0;var dangerous=Object.create(null);dangerous.__proto__=true;dangerous.prototype=true;dangerous.constructor=true;
   var typeRules={goals:'array',habits:'array',workouts:'array',prs:'object',income:'array',expenses:'array',accounts:'array',debts:'array',savingsGoals:'array',metrics:'object',weeklyPlans:'object',reviews:'object',dailyPriorities:'object',trainingEvents:'array',challenges:'object',trainingSessions:'object',dailyCheckIns:'object',reading:'object',cycle:'object',weeklyCheckIns:'object',journal:'object',mood:'object',dailyHighlights:'object',skincare:'object',tasks:'array',relationships:'array',gratitude:'array',wishlist:'array',watchlist:'array',roadmapChecklist:'object',debtPayments:'array',debtCharges:'array',plannedPayments:'array',savingsDeposits:'array',savingsWithdrawals:'array',reminders:'array',water:'object',waterSettings:'object',commitments:'array',netWorthSnapshots:'array',sweep:'object',companion:'object'};
   // Optional areas added with the R2 routine; older stored states predate them.
-  var optionalTypeRules={routine:'object',study:'object',paydayCheckIns:'object',yearReset:'object',movementOverrides:'object'};
+  var optionalTypeRules={routine:'object',study:'object',paydayCheckIns:'object',yearReset:'object',movementOverrides:'object',upkeep:'object'};
   function walk(value,path,depth){
     nodes++;if(nodes>100000){add(path,'too many values','limit-exceeded');return}if(depth>24){add(path,'nesting is too deep','limit-exceeded');return}
     if(value===null||typeof value==='boolean')return;
@@ -659,6 +689,7 @@ function validateLifeHubState(state,options){
       _validateWinterArcDomains(state,add);
       if(!options.skipV75Validation)_validateV75Domains(state,add,options.skipCrossDomainReferences===true);
       _validateV76Finance(state,add,options.skipCrossDomainReferences===true);
+      _validateUpkeepV99(state,add);
     }
     if(options.requireCore&&state.trainingPlan===undefined)add('state.trainingPlan','required data area is missing','required-field');
     if(options.requireCore&&state.weeklyIntention===undefined)add('state.weeklyIntention','required data area is missing','required-field');

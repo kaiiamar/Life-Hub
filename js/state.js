@@ -222,6 +222,8 @@ var DEFAULT_STATE = {
   yearReset:{},
   // v93 payday plan: optional synced array of paydays and their planned debt and savings lines.
   paydayPlan:[],
+  // v99 Upkeep: optional synced domain (items and their done log). Seeded once from init.
+  upkeep:{items:[],log:[]},
   // Preserved for old imports and historical compatibility; no active UI reads it.
   netWorthSnapshots:[],
   // Stable v75 schedules. Skincare reminders create no completion records.

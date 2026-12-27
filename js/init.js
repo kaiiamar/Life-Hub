@@ -423,6 +423,8 @@ loadFromCloud(function(){
   var _resetSnap=JSON.parse(JSON.stringify(STATE));if(typeof runReset2027V1==='function'&&runReset2027V1(STATE,localDateKey(new Date()))&&!saveStateOrRollback(_resetSnap,{suppressUndo:true}))console.error('2027 reset could not be saved.');
   // One-time v93 payday plan seed. Runs only once the cloud copy is known (not signed out, not a failed read), since the cloud plan may already exist.
   var _paydaySnap=JSON.parse(JSON.stringify(STATE));if(typeof runPaydayPlanSeed2027V1==='function'&&typeof _domainSnapshotLoaded!=='undefined'&&_domainSnapshotLoaded===true&&!(typeof _bootstrapCloudReadFailed!=='undefined'&&_bootstrapCloudReadFailed===true)&&runPaydayPlanSeed2027V1(STATE)&&!saveStateOrRollback(_paydaySnap,{suppressUndo:true}))console.error('Payday plan could not be saved.');
+  // One-time v99 Upkeep seed. Same guard as the payday seed: only once the cloud copy is known. The flag lives inside the upkeep doc, so the seed is one document.
+  var _upkeepSnap=JSON.parse(JSON.stringify(STATE));if(typeof runUpkeepSeedV99==='function'&&typeof _domainSnapshotLoaded!=='undefined'&&_domainSnapshotLoaded===true&&!(typeof _bootstrapCloudReadFailed!=='undefined'&&_bootstrapCloudReadFailed===true)&&runUpkeepSeedV99(STATE)&&!saveStateOrRollback(_upkeepSnap,{suppressUndo:true}))console.error('Upkeep could not be saved.');
   finishDataBootstrap();
   try{nav(typeof initialLifeHubRoute==='function'?initialLifeHubRoute():'dashboard')}catch(e){console.error('Render error:',e)}
   try{updateAppBadge()}catch(e){}
