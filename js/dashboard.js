@@ -292,7 +292,7 @@ function renderDashboardTodayBridge(view){
 function renderDashChrome(view){
   var now=new Date();var ctx=getTimeContext();
   var themePref=null;try{themePref=localStorage.getItem('lh_theme')}catch(e){}
-  if(!themePref){if(ctx.slot==='night')document.body.classList.add('night-mode');else document.body.classList.remove('night-mode')}
+  if(!themePref&&typeof applyTheme==='function')applyTheme();
   var hero=document.getElementById('hero');
   if(hero){hero.classList.remove('time-morning','time-afternoon','time-evening','time-night');hero.classList.add(ctx.class)}
   var dEl=document.getElementById('dash-date-sub');

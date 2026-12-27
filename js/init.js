@@ -2,17 +2,8 @@
 var quotes=['Be intentional \u{1F928}','God\'s timing is perfect \u2728','Make happiness the priority \u{1F973}','Character energy only \u{1F451}','You are so much stronger than you think \u{1F4AA}','Debt free era loading\u2026 \u{1F4B8}','Future you says thanks \u{1F929}','She believed she could, so she did \u{1F4AA}\u{1F3FE}'];
 var qEl=document.getElementById('sidebar-quote');if(qEl)qEl.textContent=quotes[Math.floor(Math.random()*quotes.length)];
 
-// Auto night mode — applied immediately on load (respects user pref)
-(function(){
-  var pref=null;
-  try{pref=localStorage.getItem('lh_theme')}catch(e){}
-  if(pref==='dark')document.body.classList.add('night-mode');
-  else if(pref==='light')document.body.classList.remove('night-mode');
-  else{
-    var h=new Date().getHours();
-    if(h>=21||h<5)document.body.classList.add('night-mode');
-  }
-})();
+// Theme: Light / Dark / Automatic (follows the system); see applyTheme in js/navigation.js.
+if(typeof applyTheme==='function')applyTheme();
 
 function _lifeHubPageActive(page){var el=document.getElementById('page-'+page);return !!(el&&el.classList.contains('active'))}
 document.addEventListener('lifehub:change',function(event){

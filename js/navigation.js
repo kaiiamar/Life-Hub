@@ -497,20 +497,18 @@ function refreshThemeCharts(){
 
 // ── THEME TOGGLE ──
 function applyTheme(){
-  var pref=localStorage.getItem('lh_theme');  // 'light' | 'dark' | null (auto)
-  if(pref==='dark')document.body.classList.add('night-mode');
-  else if(pref==='light')document.body.classList.remove('night-mode');
-  else{
-    // Auto — based on time of day
-    var h=new Date().getHours();
-    if(h>=21||h<5)document.body.classList.add('night-mode');
-    else document.body.classList.remove('night-mode');
-  }
+  // 'light' | 'dark' | null (Automatic: follows the system prefers-color-scheme)
+  var pref=null;try{pref=localStorage.getItem('lh_theme')}catch(e){}
+  var system=!!(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);
+  var dark=pref==='dark'||(pref!=='light'&&system);
+  document.body.classList.toggle('night-mode',dark);
+  document.documentElement.classList.toggle('night-mode',dark);
+  document.documentElement.style.colorScheme=dark?'dark':'light';
+  var meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.setAttribute('content',dark?'#1E1819':'#F8F4F0');
   var icon=document.getElementById('theme-toggle-icon');
-  if(icon)icon.textContent=document.body.classList.contains('night-mode')?'☀️':'🌙';
+  if(icon)icon.textContent=dark?'☀':'🌙';
   refreshThemeCharts();
 }
-
 function toggleTheme(){
   var isDark=document.body.classList.contains('night-mode');
   localStorage.setItem('lh_theme',isDark?'light':'dark');
@@ -520,6 +518,11 @@ function toggleTheme(){
 // Apply on load
 document.addEventListener('DOMContentLoaded',applyTheme);
 applyTheme();
+// Automatic: re-apply when the system appearance changes and no Light/Dark choice is saved
+(function(){
+  var mq=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)');
+  if(mq){var onSystemTheme=function(){var p=null;try{p=localStorage.getItem('lh_theme')}catch(e){}if(!p)applyTheme()};if(mq.addEventListener)mq.addEventListener('change',onSystemTheme);else if(mq.addListener)mq.addListener(onSystemTheme)}
+})();
 
 
 // ── EXPORT / IMPORT ──
