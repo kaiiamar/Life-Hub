@@ -76,6 +76,18 @@ describe('v99 Upkeep line on the payday check-in',function(){
     expect(later.textContent).toContain('Payday check-in');
     expect(later.querySelector('.v99-upk-payday')).toBeNull();
   });
+  it('shows a start-date item on Today and the payday line from 7 days before its start date',function(){
+    const {window}=setup('2027-01-28'),hair=item(window,'upk_seed_hair');
+    ['upk_seed_laser','upk_seed_dentist','upk_seed_brows'].forEach(function(id){item(window,id).nextBooked='2027-02-26'});
+    hair.startFrom='2027-02-05';
+    expect(rows(today(window)).map(rowText)).toEqual([]);
+    expect(window.upkeepStatusV99(hair,'2027-01-28').text).toBe('Starts February');
+    hair.startFrom='2027-02-04';
+    const card=today(window),list=rows(card);
+    expect(list.map(rowText)).toEqual(['Natural hair stylist · Due soon · around Thu 4 Feb']);
+    expect(list[0].querySelector('.v99-upk-dot')).not.toBeNull();
+    expect(window.document.querySelector('#v75-dashboard .v75-now .v99-upk-payday').textContent).toBe('Upkeep before next payday: Natural hair stylist');
+  });
 });
 describe('v99 More → Upkeep page',function(){
   it('lists all four items by date with Last: 23 Dec on Brows and Starts March on the hair stylist',function(){

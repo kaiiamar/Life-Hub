@@ -42,7 +42,8 @@
     if(next&&next.booked)return out('booked','Booked · '+weekdayDayMonth(next.date),false,next.date);
     if(courseDone(item))return out('course-done','Course done',false,null);
     if(!next)return out('not-started','Not started',false,null);
-    if(item.startFrom&&item.startFrom>todayKey&&item.lastDone===null)return out('starts','Starts '+MONTHS_LONG[toDate(next.date).getMonth()],false,next.date);
+    // A never-done item shows 'Starts <Month>' until 7 days before its start date, then Due soon like any other.
+    if(item.startFrom&&item.startFrom>addDays(todayKey,7)&&item.lastDone===null)return out('starts','Starts '+MONTHS_LONG[toDate(next.date).getMonth()],false,next.date);
     if(next.date<=todayKey)return out('ready','Ready when you are',true,next.date);
     if(next.date<=addDays(todayKey,14))return out('soon','Due soon · around '+weekdayDayMonth(next.date),true,next.date);
     return out('next','Next around '+dayMonth(next.date),false,next.date);

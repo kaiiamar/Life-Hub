@@ -32,13 +32,17 @@ describe('v99 upkeep next date',function(){
 });
 
 describe('v99 upkeep status copy',function(){
-  it('covers every status row, the 14-day boundary and a passed date',function(){
+  it('covers every status row, the 14-day and 7-day start boundaries and a passed date',function(){
     const window=setup(),today='2026-12-26',status=function(extra,day){return window.upkeepStatusV99(item(extra),day||today)};
     expect(status({nextBooked:'2027-01-08'})).toMatchObject({kind:'booked',text:'Booked · Fri 8 Jan',dot:false,date:'2027-01-08'});
     expect(status({course:{total:6,done:6},lastDone:'2026-12-20'})).toMatchObject({kind:'course-done',text:'Course done',date:null,session:'Session 6 of 6'});
     expect(status({startFrom:'2027-03-01'})).toMatchObject({kind:'starts',text:'Starts March'});
     expect(status({lastDone:'2026-11-01'})).toMatchObject({kind:'ready',text:'Ready when you are',dot:true,date:'2026-11-29'});
     expect(status({startFrom:'2026-12-26'})).toMatchObject({kind:'ready',text:'Ready when you are',dot:true});
+    // A never-done start date: Starts until 8 days before, Due soon from 7 days before.
+    expect(status({startFrom:'2027-01-03'})).toMatchObject({kind:'starts',text:'Starts January',dot:false,date:'2027-01-03'});
+    expect(status({startFrom:'2027-01-02'})).toMatchObject({kind:'soon',text:'Due soon · around Sat 2 Jan',dot:true,date:'2027-01-02'});
+    expect(status({startFrom:'2026-12-27'})).toMatchObject({kind:'soon',text:'Due soon · around Sun 27 Dec',dot:true});
     expect(status({lastDone:'2026-12-12'})).toMatchObject({kind:'soon',text:'Due soon · around Sat 9 Jan',dot:true,date:'2027-01-09'});
     expect(status({lastDone:'2026-12-13'})).toMatchObject({kind:'next',text:'Next around 10 Jan',dot:false,date:'2027-01-10'});
     expect(status({})).toMatchObject({kind:'not-started',text:'Not started',dot:false,date:null,session:''});
@@ -117,10 +121,12 @@ describe('v99 upkeep acceptance',function(){
     window.markUpkeepDoneV99(state,'upk_seed_laser','2027-01-08','');
     expect(window.upkeepStatusV99(laser,'2027-01-08')).toMatchObject({text:'Next around 19 Feb',session:'Session 1 of 6'});
   });
-  it('acceptance 4: the hair stylist starts in March until 1 March',function(){
+  it('acceptance 4: the hair stylist shows Starts March until 22 Feb, then Due soon from 22 Feb',function(){
     const window=setup(),hair=byId(seeded(window),'upk_seed_hair');
     expect(window.upkeepStatusV99(hair,'2026-12-26').text).toBe('Starts March');
-    expect(window.upkeepStatusV99(hair,'2027-02-28').text).toBe('Starts March');
+    expect(window.upkeepStatusV99(hair,'2027-02-21').text).toBe('Starts March');
+    expect(window.upkeepStatusV99(hair,'2027-02-22')).toMatchObject({kind:'soon',text:'Due soon · around Mon 1 Mar',dot:true});
+    expect(window.upkeepStatusV99(hair,'2027-02-28').text).toBe('Due soon · around Mon 1 Mar');
     expect(window.upkeepStatusV99(hair,'2027-03-01').text).toBe('Ready when you are');
   });
   it('acceptance 1: on 4 January the dentist is ready on Today',function(){
@@ -148,9 +154,11 @@ describe('v99 upkeep lists',function(){
   });
   it('picks the next item and lists names dated before the next payday',function(){
     const window=setup(),state=seeded(window);
-    // The dentist is 'Starts January' (not Due soon) until its startFrom date.
+    // The dentist is 'Starts January' 8 days before its startFrom date, then Due soon on Today from 7 days before.
     expect(window.upkeepTodayRowsV99(state,'2026-12-27').map(function(row){return row.item.id})).toEqual(['upk_seed_laser']);
     expect(window.upkeepStatusV99(byId(state,'upk_seed_dentist'),'2026-12-27').text).toBe('Starts January');
+    expect(window.upkeepTodayRowsV99(state,'2026-12-28').map(function(row){return row.item.id})).toEqual(['upk_seed_laser','upk_seed_dentist']);
+    expect(window.upkeepStatusV99(byId(state,'upk_seed_dentist'),'2026-12-28').text).toBe('Due soon · around Mon 4 Jan');
     expect(window.upkeepNextUpV99(state,'2026-12-26').id).toBe('upk_seed_laser');
     byId(state,'upk_seed_laser').course.done=6;
     expect(window.upkeepNextUpV99(state,'2026-12-26').id).toBe('upk_seed_dentist');
