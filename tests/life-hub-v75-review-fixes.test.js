@@ -73,7 +73,7 @@ describe('v75 review security and compatibility fixes',function(){
   it('keeps every More section available as an ordinary keyboard button',function(){
     const document=new JSDOM(source('index.html'),{url:'https://example.test'}).window.document;
     const controls=Array.from(document.querySelectorAll('#page-more .v75-segmented button'));
-    expect(controls).toHaveLength(4);
+    expect(controls).toHaveLength(5);
     expect(controls.every(function(button){return !button.hasAttribute('role')&&!button.hasAttribute('tabindex')})).toBe(true);
     expect(document.querySelector('#page-more [role="tablist"]')).toBeNull();
 
