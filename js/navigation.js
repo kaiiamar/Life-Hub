@@ -119,7 +119,8 @@ function waterStats(days){
     loggedDays++;
     glasses+=n;
   });
-  return {loggedDays:loggedDays,glasses:glasses,target:Number((STATE.waterSettings&&STATE.waterSettings.target)||8)};
+  // Totals entered in ml can be part of a glass.
+  return {loggedDays:loggedDays,glasses:Math.round(glasses*10)/10,target:Number((STATE.waterSettings&&STATE.waterSettings.target)||8)};
 }
 
 // Gratitude entries over `days`. `entries` counts records, `entryDays` the

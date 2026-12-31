@@ -2,7 +2,7 @@
 // REVISIONED DOMAIN PERSISTENCE
 // ============================================================
 var LIFEHUB_SCHEMA_VERSION=8;
-var LIFEHUB_RELEASE='v99';
+var LIFEHUB_RELEASE='v100';
 var LIFEHUB_FINANCE_ADAPTER_V1=Object.freeze({firstSchema:2,lastSchema:8,maxPence:99999999,codes:Object.freeze({debts:'finance-debts-pence-v1',debtPayments:'finance-debt-payments-unversioned-v1',savingsGoals:'finance-savings-goals-pence-v1',savingsDeposits:'finance-savings-deposits-unversioned-v1'})});
 var LIFEHUB_SAVINGS_GOAL_ADAPTER_V1=Object.freeze({firstSchema:2,lastSchema:8,maxPence:99999999,baseFields:Object.freeze(['color','current','deadline','icon','id','name','note','priority','target']),monthlyFields:Object.freeze(['color','current','deadline','icon','id','monthlyContribution','name','note','priority','target'])});
 var LIFEHUB_RETIRED_BOOLEAN_MARKERS_V1=Object.freeze({__trainingMigrated:true,__hmBlockSeeded:true,__hmBlockV2:true,__hmBlock5wkV3:true});
@@ -355,7 +355,7 @@ function _validationCollector(stage){
   function result(extra){if(!count)return Object.assign({ok:true,errors:[]},extra||{});var issue=Object.assign({},first,{errorCount:count});return Object.assign({ok:false,errors:errors,issue:issue,errorCount:count},extra||{})}
   return {add:add,result:result};
 }
-function _validateHabitRecords(habits,add,state){
+function _validateHabitRecords(habits,add,state,skipCrossDomainReferences){
   if(!Array.isArray(habits))return;
   if(habits.length>500)add('state.habits','cannot contain more than 500 habits','limit-exceeded');
   var ids=Object.create(null),allowedBadges={fit:true,fin:true,car:true,per:true},allowedAnchors={morning:true,midday:true,evening:true,anytime:true},challengeOwned=Object.create(null),retiredTrackerIds={'steps-towards-10k-v1':true,'challenge-45min-movement-v1':true,'challenge-duolingo-v1':true,'challenge-manna-v1':true,'challenge-career-focus-v1':true};Object.keys(state&&state.challenges||{}).forEach(function(key){var refs=state.challenges[key]&&state.challenges[key].habitIds;if(_isPlainRecord(refs))Object.keys(refs).forEach(function(name){if(typeof refs[name]==='string')challengeOwned[refs[name]]=true})});
@@ -450,7 +450,7 @@ function _validateHabitRecords(habits,add,state){
         if(entry.sources[sourceKey]!==true)add(entryPath+'.sources.{key}','must be true or omitted','unsupported-value');
         var basics=/^basics:steps__(\d{4}-\d{2}-\d{2})$/.exec(sourceKey);if(!basics)return;
         if(basics[1]!==dateKey||dateKey<'2026-11-02')add(entryPath+'.sources.{key}','must match its post-transition provenance date','invalid-reference');
-        if(state&&state.__dailyBasicsV1===true){var owner=h.id==='steps-towards-10k-v1'||h.managedBy==='lifehub'&&h.managedHabitKey==='daily-basics.steps';if(!owner)add(entryPath+'.sources.{key}','is allowed only on the managed Steps habit','invalid-reference');var steps=state.dailyCheckIns&&state.dailyCheckIns[dateKey]&&state.dailyCheckIns[dateKey].steps;if(!Number.isInteger(steps)||steps<8000)add(entryPath+'.sources.{key}','requires at least 8,000 numeric steps for the same date','invalid-reference')}
+        if(state&&state.__dailyBasicsV1===true){var owner=h.id==='steps-towards-10k-v1'||h.managedBy==='lifehub'&&h.managedHabitKey==='daily-basics.steps';if(!owner)add(entryPath+'.sources.{key}','is allowed only on the managed Steps habit','invalid-reference');var steps=state.dailyCheckIns&&state.dailyCheckIns[dateKey]&&state.dailyCheckIns[dateKey].steps;if(!skipCrossDomainReferences&&(!Number.isInteger(steps)||steps<8000))add(entryPath+'.sources.{key}','requires at least 8,000 numeric steps for the same date','invalid-reference')}
       });
       if(!_habitProvenancePresent(entry))add(entryPath,'must contain a manual or source completion','required-field');
       if(h.logs[dateKey]!==true)add(entryPath,'must project to logs','identity-mismatch');
@@ -571,12 +571,14 @@ function _validateWinterArcDomains(state,add){
   if(_isPlainRecord(state.cycle)){if(!Array.isArray(state.cycle.observedStarts))add('state.cycle.observedStarts','must be an array','invalid-shape');else state.cycle.observedStarts.forEach(function(key){if(!_validDateKey(key))add('state.cycle.observedStarts','contains an invalid date','invalid-date')});if(!Array.isArray(state.cycle.estimates))add('state.cycle.estimates','must be an array','invalid-shape')}
 }
 
-function _validateDailyBasicsState(state,add){
+function _validateDailyBasicsState(state,add,skipCrossDomainReferences){
   if(!state||state.__dailyBasicsV1!==true)return;
   var managed=(state.habits||[]).filter(function(h){return h&&h.managedBy==='lifehub'&&h.managedHabitKey==='daily-basics.steps'}),linked=(state.habits||[]).filter(function(h){return h&&Array.isArray(h.integrationKeys)&&h.integrationKeys.indexOf('lifehub.steps.8000')!==-1});
   if(managed.length!==1)add('state.habits','must contain exactly one managed Daily Basics Steps habit','required-field');if(linked.length!==1||managed[0]&&linked[0]!==managed[0])add('state.habits','must link 8,000-step evidence only to the canonical managed Steps habit','identity-mismatch');
   var restIds={};Object.keys(state.trainingSessions||{}).forEach(function(id){var session=state.trainingSessions[id];if(session&&(session.planContentRevision==='R1'||session.planContentRevision==='R2')&&session.code==='REST-SAFETY')restIds[id]=true});(state.habits||[]).forEach(function(item,itemIndex){Object.keys(item&&item.logProvenance||{}).forEach(function(dateKey){Object.keys(item.logProvenance[dateKey].sources||{}).forEach(function(source){var match=/^workout:(.+)$/.exec(source);if(match&&restIds[match[1]])add('state.habits.{index}.logProvenance.{key}','Full Rest cannot publish workout evidence','unsupported-value')})})});
-  var habit=managed[0];if(!habit)return;Object.keys(state.dailyCheckIns||{}).forEach(function(dateKey){if(dateKey<'2026-11-02')return;var steps=(state.dailyCheckIns[dateKey]||{}).steps,source=!!(habit.logProvenance&&habit.logProvenance[dateKey]&&habit.logProvenance[dateKey].sources&&habit.logProvenance[dateKey].sources['basics:steps__'+dateKey]===true);if((Number.isInteger(steps)&&steps>=8000)!==source)add('state.habits','must keep numeric Steps and same-date Basics provenance in sync','invalid-reference')});
+  // v100: a queued change carries its older cloud copy, checked here against the new state. Steps and the habit tick live in two
+  // domains, so comparing them there refused every save that crossed 8,000 steps. The full state is still compared.
+  var habit=managed[0];if(!habit||skipCrossDomainReferences)return;Object.keys(state.dailyCheckIns||{}).forEach(function(dateKey){if(dateKey<'2026-11-02')return;var steps=(state.dailyCheckIns[dateKey]||{}).steps,source=!!(habit.logProvenance&&habit.logProvenance[dateKey]&&habit.logProvenance[dateKey].sources&&habit.logProvenance[dateKey].sources['basics:steps__'+dateKey]===true);if((Number.isInteger(steps)&&steps>=8000)!==source)add('state.habits','must keep numeric Steps and same-date Basics provenance in sync','invalid-reference')});
 }
 
 function _validV75Id(value){return typeof value==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(value)}
@@ -683,8 +685,8 @@ function validateLifeHubState(state,options){
     Object.keys(LIFEHUB_HISTORICAL_DOMAIN_ADAPTERS_V1).forEach(function(key){if(Object.prototype.hasOwnProperty.call(state,key)&&!LIFEHUB_HISTORICAL_DOMAIN_ADAPTERS_V1[key].validate(state[key]))add('state.'+key,'does not match its historical compatibility shape','identity-mismatch')});
     Object.keys(optionalTypeRules).forEach(function(key){if(state[key]!==undefined&&!_isPlainRecord(state[key]))add('state.'+key,'expected object','invalid-shape')});Object.keys(typeRules).forEach(function(key){if(state[key]===undefined){if(options.requireCore)add('state.'+key,'required data area is missing','required-field');return}var expected=typeRules[key];var actual=Array.isArray(state[key])?'array':(state[key]===null?'null':typeof state[key]);if(actual!==expected)add('state.'+key,'expected '+expected,'invalid-shape')});
     if(!options.envelopeOnly){
-      _validateHabitRecords(state.habits,add,state);
-      _validateDailyBasicsState(state,add);
+      _validateHabitRecords(state.habits,add,state,options.skipCrossDomainReferences===true);
+      _validateDailyBasicsState(state,add,options.skipCrossDomainReferences===true);
       _validateChallengeRecords(state.challenges,state.habits,add,state.__winterArcHabitIntegrationV2===true);
       _validateWinterArcDomains(state,add);
       if(!options.skipV75Validation)_validateV75Domains(state,add,options.skipCrossDomainReferences===true);
@@ -1051,7 +1053,7 @@ function _mergeHabitDomainChange(pending,remote){
   return {clean:false,reason:'delete-vs-edit',localCandidate:merged.local.present?_clone(merged.local.value):null,localDeleted:!merged.local.present,cloudCandidate:merged.cloud.present?_clone(merged.cloud.value):null,cloudDeleted:!merged.cloud.present,conflicts:[{habitId:'domain',fields:['record']}]};
 }
 
-var LIFEHUB_KEYED_MERGE_DOMAINS={trainingSessions:true,dailyCheckIns:true,weeklyCheckIns:true,paydayCheckIns:true};
+var LIFEHUB_KEYED_MERGE_DOMAINS={water:true,trainingSessions:true,dailyCheckIns:true,weeklyCheckIns:true,paydayCheckIns:true};
 var LIFEHUB_ARRAY_MERGE_DOMAINS={goals:true,workouts:true,income:true,expenses:true,accounts:true,debts:true,savingsGoals:true,relationships:true,gratitude:true,wishlist:true,watchlist:true,debtPayments:true,debtCharges:true,plannedPayments:true,savingsDeposits:true,savingsWithdrawals:true,paydayPlan:true,reminders:true,commitments:true,netWorthSnapshots:true,trainingEvents:true,tasks:true};
 function _arrayByStableId(items){var map=Object.create(null),valid=Array.isArray(items);(items||[]).forEach(function(item){if(!item||typeof item!=='object'||Array.isArray(item)||typeof item.id!=='string'||!item.id||map[item.id])valid=false;else map[item.id]=item});return {valid:valid,map:map}}
 function _mergeArrayDomainChange(pending,remote){
@@ -1659,7 +1661,7 @@ function _refreshFromCloud(recoveryOperation){
     var rootMetadata=!!(e&&e._lifeHubRootMetadata),area=e&&e._lifeHubDomainCollection?'Domain collection':rootMetadata?'Root metadata':null;console.warn(_safeSyncLog(e,operation,{area:area}));if(_safeCloudCode(e)==='local-storage-write'){if(splitRecovery){_pendingSplitRecovery=splitRecovery;if(_storageIssue)_applyDiagnosticMeta(_storageIssue,_splitRecoveryFailureDiagnostic(splitRecovery.diagnostic))}_rootMetadataDisposition='local-durable-save-failed'}else{if(rootMetadata)_rootMetadataDisposition=e._lifeHubRootDisposition||'unsupported-root-blocked-incomplete-split';_setCloudIssue(e,operation,{rootMetadata:rootMetadata,area:area,rootDisposition:rootMetadata?_rootMetadataDisposition:null})}return false;
   });
 }
-document.addEventListener('visibilitychange',function(){if(!document.hidden)_refreshFromCloud()});
+document.addEventListener('visibilitychange',function(){if(!document.hidden){if(typeof refreshThenCopyHealthDays==='function')refreshThenCopyHealthDays();else _refreshFromCloud()}});
 window.addEventListener('focus',function(){_refreshFromCloud()});
 window.addEventListener('online',function(){_cancelSyncRetry(true);if(_cloudIssue)_attemptCloudRecovery(false);else{_updateSyncPresentation();_flushPendingWrites();_refreshFromCloud()}});
 window.addEventListener('offline',function(){_cancelSyncRetry(false);_updateSyncPresentation()});

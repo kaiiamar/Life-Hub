@@ -482,7 +482,7 @@ var NOTIF_API='https://lifehub-notifications.vercel.app';// Set to your Vercel U
 var _lifeHubVisibleDay=localDateKey(new Date()),_lifeHubDayTimer=null;
 function refreshLifeHubDayBoundary(){var next=localDateKey(new Date());if(next!==_lifeHubVisibleDay){_lifeHubVisibleDay=next;if(typeof _rerenderCurrentPage==='function')_rerenderCurrentPage();if(typeof updateAppBadge==='function')updateAppBadge()}clearTimeout(_lifeHubDayTimer);var now=new Date(),tomorrow=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1,0,0,1);_lifeHubDayTimer=setTimeout(refreshLifeHubDayBoundary,Math.max(1000,tomorrow-now))}
 refreshLifeHubDayBoundary();
-window.addEventListener('pageshow',function(){refreshLifeHubDayBoundary();if(typeof _refreshFromCloud==='function')_refreshFromCloud()});
+window.addEventListener('pageshow',function(){refreshLifeHubDayBoundary();if(typeof _refreshFromCloud==='function')refreshThenCopyHealthDays()});
 window.addEventListener('storage',function(event){
   if(event.key===LIFEHUB_JOURNAL_HEAD_KEY){if(typeof applyLifeHubStorageGeneration==='function')applyLifeHubStorageGeneration(event.newValue);return}
   if(event.key!==KEY||!event.newValue)return;try{var incoming=JSON.parse(event.newValue);if(typeof applyLifeHubStorageCandidate==='function')applyLifeHubStorageCandidate(incoming)}catch(error){if(typeof _setCloudIssue==='function')_setCloudIssue({code:'data-validation',safeIssue:{stage:'parse',domain:null,field:'state',reason:'Stored data does not match the supported shape.'}},'cross-tab')}
