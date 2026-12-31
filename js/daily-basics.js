@@ -66,6 +66,56 @@ function setDailyWaterMl(value,ml){
   var key=String(value||''),snapshot=_dailyBasicsClone(STATE);if(!setDailyWaterMlCandidate(STATE,key,ml))return false;if(!saveStateOrRollback(snapshot))return false;if(typeof emitLifeHubChange==='function')emitLifeHubChange({action:ml===null?'water-clear':'water-total',dateKeys:[key],domains:['water'],source:'daily-basics'});return true;
 }
 
+// v100: saved Apple Health totals (steps, and water from the Brita app). The backend saves them once a day; the app
+// copies them into the same records that are typed by hand, so every page shows one figure per day. Each value is a day's
+// total: a copy can only raise a day, never add to it, and a value already copied on this device is not copied again,
+// so a later correction by hand stays.
+var HEALTH_COPY_KEY='lh_health_copy_v1',HEALTH_COPY_INTERVAL_MS=15*60*1000,_healthCopyAt=0,_healthCopyBusy=false;
+function _healthCopySeen(){try{var seen=JSON.parse(localStorage.getItem(HEALTH_COPY_KEY)||'{}');return seen&&typeof seen==='object'&&!Array.isArray(seen)?seen:{}}catch(e){return {}}}
+function applySavedHealthDays(days){
+  if(!Array.isArray(days))return false;
+  var today=localDateKey(new Date()),seen=_healthCopySeen(),nextSeen={},dateKeys=[],stepsChanged=false,waterChanged=false;
+  var draft={dailyCheckIns:STATE.dailyCheckIns||{},habits:STATE.habits||[]},waterDraft={water:_dailyBasicsClone(STATE.water||{}),waterSettings:STATE.waterSettings};
+  days.forEach(function(day){
+    var key=day&&day.date;if(typeof key!=='string'||!_dailyBasicsValidDate(key)||key<DAILY_BASICS_EFFECTIVE_DATE||key>today)return;
+    var before=seen[key]||{},record={},changed=false;
+    if(Number.isInteger(day.steps)&&day.steps>0){
+      record.steps=day.steps;var steps=(draft.dailyCheckIns[key]||{}).steps;
+      if(before.steps!==day.steps&&day.steps>(Number.isInteger(steps)?steps:0)){var built=buildDailyCheckInCandidate(draft,key,{steps:day.steps});if(built){draft=built.state;stepsChanged=changed=true}}
+    }
+    if(Number.isInteger(day.waterMl)&&day.waterMl>0){
+      record.waterMl=day.waterMl;
+      if(before.waterMl!==day.waterMl&&day.waterMl>waterMlForDate(key,waterDraft)&&setDailyWaterMlCandidate(waterDraft,key,day.waterMl))waterChanged=changed=true;
+    }
+    nextSeen[key]=record;if(changed)dateKeys.push(key);
+  });
+  if(dateKeys.length){
+    var snapshot=_dailyBasicsClone(STATE),domains=[];
+    if(stepsChanged){STATE.dailyCheckIns=draft.dailyCheckIns;STATE.habits=draft.habits;domains.push('dailyCheckIns','habits')}
+    if(waterChanged){STATE.water=waterDraft.water;domains.push('water')}
+    if(!saveStateOrRollback(snapshot,{suppressUndo:true}))return false;
+    if(typeof emitLifeHubChange==='function')emitLifeHubChange({action:'health-copy',dateKeys:dateKeys,domains:domains,source:'daily-basics'});
+  }
+  try{localStorage.setItem(HEALTH_COPY_KEY,JSON.stringify(nextSeen))}catch(e){}
+  return dateKeys.length>0;
+}
+// Only with the cloud copy loaded and no open sync choice on these records, and never under a field being typed in.
+function _healthCopyReady(){
+  if(typeof _syncReady==='undefined'||_syncReady!==true||_domainSnapshotLoaded!==true||_bootstrapCloudReadFailed===true||!_authUser)return false;
+  if(['dailyCheckIns','habits','water'].some(function(domain){return !!(_syncConflicts&&_syncConflicts[domain])}))return false;
+  var active=document.activeElement;return !(active&&/^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName));
+}
+function copySavedHealthDays(){
+  if(typeof NOTIF_API==='undefined'||!NOTIF_API||_healthCopyBusy||!_healthCopyReady()||_healthCopyAt&&Date.now()-_healthCopyAt<HEALTH_COPY_INTERVAL_MS)return Promise.resolve(false);
+  _healthCopyBusy=true;_healthCopyAt=Date.now();
+  // A failed read changes nothing and shows nothing; the next visit tries again.
+  return lifeHubApiFetch(NOTIF_API+'/api/health-days').then(function(response){if(!response.ok)throw new Error('Health days HTTP '+response.status);return response.json()}).then(function(body){
+    if(!_healthCopyReady()){_healthCopyAt=0;return false}return applySavedHealthDays(body&&body.days);
+  }).catch(function(){return false}).then(function(changed){_healthCopyBusy=false;return changed});
+}
+function refreshThenCopyHealthDays(){return _refreshFromCloud().then(function(refreshed){return refreshed?copySavedHealthDays():false})}
+document.addEventListener('lifehub:ready',function(){setTimeout(copySavedHealthDays,0)});
+
 function dailyBasicsStatus(dateKey){
   var key=dateKey||localDateKey(new Date());if(!_dailyBasicsValidDate(key))return null;if(key<DAILY_BASICS_EFFECTIVE_DATE)return {date:key,applicable:false,rows:[]};
   var check=(STATE.dailyCheckIns||{})[key]||{},managed=resolveManagedStepsHabit(STATE,{create:false}),habit=managed.ok&&managed.habit,manual=!!(habit&&habit.logProvenance&&habit.logProvenance[key]&&habit.logProvenance[key].manual===true),steps=Number.isInteger(check.steps)?check.steps:0;
